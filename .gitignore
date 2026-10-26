@@ -5,4 +5,5 @@
 .vscode
 __pycache__/MYRMC.cpython-314.pyc
 .pyc
-/ __pycache__
+/ __pycache__ /
+/.venv/

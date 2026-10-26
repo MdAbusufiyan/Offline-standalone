@@ -123,7 +123,7 @@ def calculate_material_qty(
         )
     
     elif material_type == "MOLARITY SOLUTION":
-        return calculate_solvent_qty(
+        return calculate_molarity_qty(
             base_qty,
             base_mw,
             row.equivalent,
@@ -132,7 +132,7 @@ def calculate_material_qty(
         )
     
     elif material_type == "W/W":
-        return calculate_solvent_qty(
+        return calculate_ww_qty(
             base_qty,
             row.equivalent,
         )
@@ -172,4 +172,91 @@ def calculate_backward_stage_quantities(
 
         pervious_stage.qty_required_kg = (
             current_qty/((current_mw/pervious_mw)*(current_yield/100))
+        )
+
+# ==================================================
+# SECTION 5: MASTER QTY REQUIRED CALCULATION
+# ==================================================
+
+def calculate_starting_material_qty(
+    first_stage: RMCRow,
+    starting_material: RMCRow,
+) -> float:
+
+    # input valiation, Return to 0 if input are invalid
+    if(
+        first_stage.qty_required_kg is None
+        or first_stage.qty_required_kg <= 0
+        or first_stage.molecular_weight is None
+        or first_stage.molecular_weight <= 0
+        or first_stage.yield_percentage is None
+        or first_stage.yield_percentage <= 0
+        or starting_material.molecular_weight is None
+        or starting_material.molecular_weight <= 0
+    ):
+        return 0.0
+
+    return first_stage.qty_required_kg/(
+        (first_stage.molecular_weight / starting_material.molecular_weight) * (first_stage.yield_percentage / 100))
+
+def calculate_required_quantities(
+        project: RMCProject,
+) -> None:
+
+    # 1. calcualte all the stages qty backwards
+    stages = [
+        row for row in project.rows
+        if row.is_stage
+    ]
+
+    if not stages:
+        return
+
+    calculate_backward_stage_quantities(project)
+
+    # 2. indexing KSM and intermediate
+    first_stage_index = next(
+        i for i, row in enumerate(project.rows)
+        if row.is_stage
+    )
+
+    first_stage = project.rows[first_stage_index]
+
+    starting_material = next(
+        (
+            row
+            for row in project.rows[:first_stage_index]
+            if not row.is_stage
+        ),
+        None,
+    )
+
+    # 3. calculate the special starting KSM qty
+    if starting_material is not None:
+        starting_material.qty_required_kg = (
+            calculate_starting_material_qty(
+                first_stage,
+                starting_material,
+            )
+        )
+
+    # 4. calculate other material qty by stage block
+    base_row = starting_material
+
+    for row in project.rows:
+
+        if row.is_stage:
+            base_row = row
+            continue
+
+        if row is starting_material:
+            continue
+
+        if base_row is None:
+            continue
+
+        row.qty_required_kg = calculate_material_qty(
+            row,
+            base_row.qty_required_kg,
+            base_row.molecular_weight,
         )

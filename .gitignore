@@ -1,9 +1,6 @@
-/ .venv
-# RMC.xlsx
-~$RMC.xlsx
-.pync
-.vscode
-__pycache__/MYRMC.cpython-314.pyc
-.pyc
-/ __pycache__ /
 /.venv/
+__pycache__/
+*.py[cod]
+/RMC.xlsx
+~$RMC.xlsx
+.vscode/

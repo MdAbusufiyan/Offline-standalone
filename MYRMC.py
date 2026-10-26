@@ -93,14 +93,51 @@ def calculate_ww_qty(
 ) -> float:
     return base_qty * equivalent
 
+# ==================================================
+# SECTION 3: MATERIAL-TYPE SELECTOR
+# ==================================================
 
-if __name__ == "__main__":
-    project = RMCProject(
-        project_name="RMC Practice",
-        target_qty_kg=10.0
-    )
+def calculate_material_qty(
+        row: RMCRow,
+        base_qty: float,
+        base_mw: float,
+) -> float:
 
-    print("RMC Engine Started")
-    print("Project:", project.project_name)
-    print("Target Quantity:", project.target_qty_kg, "kg")
-    print("Material Rows:", len(project.rows))
+    material_type = (row.material_type or "").strip().upper()
+
+    if material_type == "REAGENT":
+        return calculate_reagent_qty(
+            base_qty,
+            base_mw,
+            row.molecular_weight,
+            row.equivalent,
+            row.strength or 100.0,
+        )
+
+    elif material_type == "SOLVENT":
+        return calculate_solvent_qty(
+            base_qty,
+            row.equivalent,
+            row.density or 1.0,
+            row.strength or 100.0,
+        )
+    
+    elif material_type == "MOLARITY SOLUTION":
+        return calculate_solvent_qty(
+            base_qty,
+            base_mw,
+            row.equivalent,
+            row.density,
+            row.strength,
+        )
+    
+    elif material_type == "W/W":
+        return calculate_solvent_qty(
+            base_qty,
+            row.equivalent,
+        )
+
+    else:
+        raise ValueError(
+            f"Unsupporated material type: {material_type}"
+        )

@@ -141,3 +141,35 @@ def calculate_material_qty(
         raise ValueError(
             f"Unsupporated material type: {material_type}"
         )
+
+# ==================================================
+# SECTION 4: BACKWARD STAGE CALCULATION
+# ==================================================
+
+def calculate_backward_stage_quantities(
+        project: RMCProject,
+) -> None:
+
+    stages = [
+        row for row in project.rows
+        if row.is_stage
+    ]
+
+    if not stages:
+        return
+
+    stages[-1].qty_required_kg = project. target_qty_kg
+
+    # backwards logic
+    for i in range(len(stages) - 1, 0, -1):
+        current_stage = stages[i]
+        pervious_stage = stages[i - 1]
+
+        current_qty = current_stage.qty_required_kg
+        current_mw = current_stage.molecular_weight
+        pervious_mw = pervious_stage.molecular_weight
+        current_yield = current_stage.yield_percentage
+
+        pervious_stage.qty_required_kg = (
+            current_qty/((current_mw/pervious_mw)*(current_yield/100))
+        )

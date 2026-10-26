@@ -4,3 +4,5 @@
 .pync
 .vscode
 __pycache__/MYRMC.cpython-314.pyc
+.pyc
+/ __pycache__

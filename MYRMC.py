@@ -260,3 +260,19 @@ def calculate_required_quantities(
             base_row.qty_required_kg,
             base_row.molecular_weight,
         )
+
+def calculate_qty_consumed(project: RMCProject) -> None:
+    for row in project.rows:
+        if row.is_stage:
+            row.qty_consumed_kg = None
+            continue
+
+        if row.qty_required_kg is None:
+            row.qty_consumed_kg = None
+            continue
+
+        recovery = row.recovery_percentage or 0.0
+
+        row.qty_consumed_kg = (
+            row.qty_required_kg * (1 - recovery / 100.0)
+        )

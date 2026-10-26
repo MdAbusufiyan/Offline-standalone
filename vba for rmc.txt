@@ -1,0 +1,1525 @@
+Option Explicit
+
+' ============================================================
+' === ENTRY POINTS FROM START SHEET BUTTONS ===
+' ============================================================
+
+' --- Opens the “New RMC Sheet” dialog ---
+Public Sub PrepareNewRMCsheet()
+    frmNewRMC.Show
+End Sub
+
+' --- Placeholder for “Work with Existing Sheet” ---
+Public Sub WorkWithExistingRMCsheet()
+    MsgBox "Phase 2: Under Development.", vbInformation
+End Sub
+
+
+' ============================================================
+' === CREATE NEW RMC SHEET ===
+' ============================================================
+Public Sub GenerateRMCsheet(ByVal projectName As String, _
+                            ByVal customer As String, _
+                            ByVal dt As String, _
+                            ByVal preparedBy As String)
+
+    Dim ws As Worksheet, newWS As Worksheet
+    Dim sheetName As String, i As Long
+
+    sheetName = "RMC_" & CleanSheetName(projectName)
+
+    ' Prevent duplicates
+    For Each ws In ThisWorkbook.Worksheets
+        If ws.Name = sheetName Then
+            MsgBox "A sheet with this project name already exists. Switching to it.", vbInformation
+            ws.Activate
+            Exit Sub
+        End If
+    Next ws
+
+    ' --- Create new sheet ---
+    Set newWS = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.count))
+    newWS.Name = sheetName
+
+    ' ============================================================
+    ' === HEADER ROW (A:P) ===
+    ' ============================================================
+    Dim headers As Variant
+    headers = Array("Chemical Name", "CAS No", "Type", "Strength (M)/Active (%)", _
+                    "Mol. Wt.", "Density", "Yield %", "Mole Eq.", "Qty Required", _
+                    "Recovery %", "Qty Consumed (kg)", "Unit Cost (Rs./kg)", _
+                    "Total Cost (Rs.)", "% of Cost", "Source", "Remarks")
+
+    For i = LBound(headers) To UBound(headers)
+        With newWS.Cells(1, i + 1)
+            .Value = headers(i)
+            .Font.bold = True
+            .Interior.ColorIndex = xlColorIndexNone
+        End With
+        newWS.Columns(i + 1).ColumnWidth = 15
+    Next i
+
+    ' ============================================================
+    ' === DATA VALIDATION FOR TYPE (C2:C1000) ===
+    ' ============================================================
+    With newWS.Range("C2:C1000").Validation
+        .Delete
+        .Add Type:=xlValidateList, _
+             AlertStyle:=xlValidAlertStop, _
+             Operator:=xlBetween, _
+             Formula1:="Reagent,Solvent,Molarity Solution,W/W"
+        .IgnoreBlank = True
+        .InCellDropdown = True
+    End With
+   
+    ' ============================================================
+    ' === FREEZE HEADERS ===
+    ' ============================================================
+    newWS.Rows(2).Select
+    ActiveWindow.FreezePanes = True
+
+    ' ============================================================
+    ' === STORE PROJECT METADATA ===
+    ' ============================================================
+    StoreRMCMetadata sheetName, projectName, customer, dt, preparedBy
+
+    ' ============================================================
+    ' === ACTIVATE SHEET ===
+    ' ============================================================
+    newWS.Activate
+    MsgBox "RMC sheet '" & sheetName & "' created successfully.", vbInformation
+End Sub
+
+
+' ============================================================
+' === STORE PROJECT METADATA TO HIDDEN SHEET ===
+' ============================================================
+Private Sub StoreRMCMetadata(sheetName As String, projectName As String, _
+                             customer As String, dt As String, preparedBy As String)
+
+    Dim metaWS As Worksheet, nextRow As Long
+
+    On Error Resume Next
+    Set metaWS = ThisWorkbook.Worksheets("_RMC_Meta")
+    On Error GoTo 0
+
+    ' Create if missing
+    If metaWS Is Nothing Then
+        Set metaWS = ThisWorkbook.Worksheets.Add(Before:=ThisWorkbook.Sheets(1))
+        metaWS.Name = "_RMC_Meta"
+        metaWS.Visible = xlSheetVeryHidden
+        metaWS.Range("A1:E1").Value = Array("SheetName", "Project", "Customer", "Date", "PreparedBy")
+    End If
+
+    ' Add record
+    nextRow = metaWS.Cells(metaWS.Rows.count, 1).End(xlUp).row + 1
+    metaWS.Cells(nextRow, 1).Value = sheetName
+    metaWS.Cells(nextRow, 2).Value = projectName
+    metaWS.Cells(nextRow, 3).Value = customer
+    metaWS.Cells(nextRow, 4).Value = dt
+    metaWS.Cells(nextRow, 5).Value = preparedBy
+End Sub
+
+
+' ============================================================
+' === CLEAN SHEET NAME ===
+' ============================================================
+Private Function CleanSheetName(ByVal nm As String) As String
+    Dim badChars As Variant, ch As Variant
+    badChars = Array("\", "/", "*", "[", "]", ":", "?")
+    For Each ch In badChars
+        nm = Replace(nm, ch, "_")
+    Next ch
+    CleanSheetName = Left(Trim(nm), 28)
+End Function
+
+Option Explicit
+
+Private Const STAGE_COLOR As Long = vbYellow
+Private Const ERROR_COLOR As Long = &HCCC8FF   ' = RGB(255,200,200)
+
+' ===== Column Map (A–P) =====
+Private Enum RMCCols
+    colChemName = 1     ' A
+    colCAS = 2          ' B
+    colType = 3         ' C
+    colStrength = 4     ' D  (Strength (M)/Active %)
+    colMolWt = 5        ' E
+    colDensity = 6      ' F
+    colYield = 7        ' G
+    colMoleEq = 8       ' H
+    colQtyReq = 9       ' I
+    colRecovery = 10    ' J
+    colQtyConsumed = 11 ' K
+    colUnitCost = 12    ' L
+    colTotalCost = 13   ' M
+    colPctCost = 14     ' N
+    colSource = 15      ' O
+    colRemarks = 16     ' P
+End Enum
+
+' ============================================================
+' === FLOATING MENU ACTIONS ===
+' ============================================================
+Public Sub MarkAsStage()
+    Dim ws As Worksheet, sel As Range, r As Range
+    Set ws = ActiveSheet
+    Set sel = Selection
+    Application.ScreenUpdating = False
+
+    For Each r In sel.Rows
+        If Trim(ws.Cells(r.row, colChemName).Value) = "" Then
+            MsgBox "Row " & r.row & " has no stage name.", vbExclamation
+        ElseIf ws.Cells(r.row, colChemName).Interior.color <> STAGE_COLOR Then
+            ws.Range(ws.Cells(r.row, colChemName), ws.Cells(r.row, colRemarks)).Interior.color = STAGE_COLOR
+        End If
+    Next r
+    Application.ScreenUpdating = True
+End Sub
+
+Public Sub UnmarkStage()
+    Dim ws As Worksheet, sel As Range
+    Set ws = ActiveSheet
+    Set sel = Selection
+    If sel.Rows.count <> 1 Then
+        MsgBox "Select a single row to unmark.", vbInformation
+        Exit Sub
+    End If
+
+    If ws.Cells(sel.row, colChemName).Interior.color = STAGE_COLOR Then
+        ws.Range(ws.Cells(sel.row, colChemName), ws.Cells(sel.row, colRemarks)).Interior.color = xlNone
+    Else
+        MsgBox "This row is not marked as a stage.", vbInformation
+    End If
+End Sub
+' ============================================================
+' === MASTER CALCULATION (Triggered by "Calculate" Button) ===
+' ============================================================
+Public Sub CalculateRMC()
+    Dim ws As Worksheet
+    Dim stages As Collection
+    Dim lr As Long, r As Long
+    Dim lastStageRow As Long
+    Dim rr As Long
+
+    ' ? Link to the active sheet
+    Set ws = ActiveSheet
+
+    On Error Resume Next
+    frmProgress.Show vbModeless
+    On Error GoTo 0
+    Progress 5, "Validating entries...", RGB(255, 140, 0)
+
+    ' === Run validation ===
+    If Not ValidateSheet(ws) Then
+        Progress 100, "? Validation failed.", vbRed
+        Exit Sub
+    End If
+
+    Progress 15, "Validation OK. Checking stage markings...", vbGreen
+
+    ' === Check if at least one stage is marked ===
+    Set stages = GetStageRows(ws)
+    If stages Is Nothing Or stages.count = 0 Then
+        MsgBox "No stage found. Please mark at least one stage before running the calculation.", vbCritical, "Stage Missing"
+        Progress 100, "? NO STAGE(S) MARKED. OPERATION ABORTED.", vbRed
+        Exit Sub
+    End If
+
+    Progress 25, "Stage markings OK. Starting calculations...", vbGreen
+
+    ' === Check if last stage Qty Required is zero ===
+    lastStageRow = stages(stages.count)
+    If Val(ws.Cells(lastStageRow, colQtyReq).Value) = 0 Then
+        lr = ws.Cells(ws.Rows.count, colChemName).End(xlUp).row
+
+        For rr = 2 To lr
+            If Trim(ws.Cells(rr, colChemName).Value) <> "" Then
+                ws.Cells(rr, colQtyReq).Value = 0
+                ws.Cells(rr, colQtyConsumed).Value = 0
+                ws.Cells(rr, colTotalCost).Value = 0
+                ws.Cells(rr, colPctCost).Value = 0
+            End If
+        Next rr
+
+        Progress 100, "? Last stage Qty Required is 0. All dependent data cleared.", vbRed
+        MsgBox "Qty Required for the last stage is 0. All calculated values have been reset.", vbInformation, "RMC Notice"
+        Exit Sub
+    End If
+
+    ' === Clear only dependent calculated fields (keep stage Qty Required) ===
+    lr = ws.Cells(ws.Rows.count, colChemName).End(xlUp).row
+
+    For r = 2 To lr
+        If Trim(ws.Cells(r, colChemName).Value) <> "" Then
+            If Not IsStageRow(ws, r) Then
+                ' Non-stage rows ? fully reset calculated columns
+                ws.Cells(r, colQtyReq).Value = ""
+                ws.Cells(r, colQtyConsumed).Value = ""
+                ws.Cells(r, colTotalCost).Value = ""
+                ws.Cells(r, colPctCost).Value = ""
+            Else
+                ' Stage rows ? clear everything *except* Qty Required
+                ws.Cells(r, colQtyConsumed).Value = ""
+                ws.Cells(r, colTotalCost).Value = ""
+                ws.Cells(r, colPctCost).Value = ""
+            End If
+        End If
+    Next r
+
+    Progress 30, "Cleared old calculation data (inputs preserved)", RGB(255, 165, 0)
+
+    ' === Proceed with main calculation ===
+    Application.ScreenUpdating = False
+    Application.Calculation = xlCalculationManual
+
+    Progress 35, "Reverse calculation between stages", RGB(255, 140, 0)
+    ReverseCalculation ws
+
+    Progress 55, "Computing Qty Required for each block", RGB(255, 140, 0)
+    CalculateQtyRequired_AllBlocks ws
+
+    Progress 75, "Computing Qty Consumed", RGB(255, 140, 0)
+    CalculateQtyConsumed ws
+
+    Progress 90, "Calculating costs and % distribution", RGB(255, 140, 0)
+    CalculateCosts ws
+
+   Application.Calculation = xlCalculationAutomatic
+Application.ScreenUpdating = True
+
+FormatDecimalPlaces ws
+
+' ============================================================
+' Refresh existing currency conversion, if one already exists
+' ============================================================
+ApplyLastCurrency
+
+Progress 100, "? All calculations completed successfully.", vbGreen
+End Sub
+
+' ============================================================
+' === VALIDATION ===
+' ============================================================
+Private Function ValidateSheet(ws As Worksheet) As Boolean
+    Dim lastRow As Long, r As Long
+    Dim t As String, Dens As Variant, Strn As Variant
+    Dim errs As String, autoSetRows As String, autoStrRows As String
+    Dim stages As Collection
+
+    ' ?? Clear any previous highlights
+    ClearErrorHighlights ws
+
+    lastRow = ws.Cells(ws.Rows.count, colChemName).End(xlUp).row
+    Set stages = GetStageRows(ws)
+
+    For r = 2 To lastRow
+        Dim chemVal As String
+        chemVal = Trim(UCase(ws.Cells(r, colChemName).Value))
+
+        ' Skip empty or info rows
+        If chemVal = "" _
+           Or InStr(chemVal, "CONVERSION") > 0 _
+           Or InStr(chemVal, "CONVERTED (") > 0 _
+           Or InStr(chemVal, "UPDATED ON:") > 0 Then
+            GoTo nextRow
+        End If
+
+        ' === Stage-specific compulsory fields ===
+        If IsStageRow(ws, r) Then
+            Dim stageErr As String
+
+            ' --- Mol Wt compulsory for all stages ---
+            If Trim(ws.Cells(r, colMolWt).Value) = "" Or Val(ws.Cells(r, colMolWt).Value) <= 0 Then
+                stageErr = stageErr & "Molecular Weight, "
+                ws.Cells(r, colMolWt).Interior.color = ERROR_COLOR
+            End If
+
+            ' --- Yield compulsory for all stages ---
+            If Trim(ws.Cells(r, colYield).Value) = "" Or Val(ws.Cells(r, colYield).Value) <= 0 Then
+                stageErr = stageErr & "Yield %, "
+                ws.Cells(r, colYield).Interior.color = ERROR_COLOR
+            ElseIf Val(ws.Cells(r, colYield).Value) > 100 Then
+                stageErr = stageErr & "Yield % (>100 invalid), "
+                ws.Cells(r, colYield).Interior.color = ERROR_COLOR
+            End If
+
+            ' --- Qty Required compulsory only for last stage ---
+            If stages.count > 0 Then
+                If r = stages(stages.count) Then
+                    If Trim(ws.Cells(r, colQtyReq).Value) = "" Or Val(ws.Cells(r, colQtyReq).Value) <= 0 Then
+                        stageErr = stageErr & "Qty Required (last stage), "
+                        ws.Cells(r, colQtyReq).Interior.color = ERROR_COLOR
+                    End If
+                End If
+            End If
+
+            ' Record any stage error
+            If stageErr <> "" Then
+                errs = errs & vbCrLf & "Stage Row " & r & ": Missing or invalid " & Left(stageErr, Len(stageErr) - 2) & "."
+            End If
+        End If
+
+        ' === Non-stage validation ===
+        If Not IsStageRow(ws, r) Then
+            t = UCase(Trim(ws.Cells(r, colType).Value))
+            Dens = Trim(ws.Cells(r, colDensity).Value)
+            Strn = Trim(ws.Cells(r, colStrength).Value)
+
+            ' --- Type validation ---
+            If t = "" Then
+                errs = errs & vbCrLf & "Row " & r & ": Type missing."
+                ws.Cells(r, colType).Interior.color = ERROR_COLOR
+            ElseIf (t <> "REAGENT") And (t <> "SOLVENT") And (t <> "MOLARITY SOLUTION") And (t <> "W/W") Then
+                errs = errs & vbCrLf & "Row " & r & ": Invalid Type '" & t & "'."
+                ws.Cells(r, colType).Interior.color = ERROR_COLOR
+            End If
+
+            ' --- Strength defaults (except Molarity Solution) ---
+            If t <> "MOLARITY SOLUTION" Then
+                If Strn = "" Or Val(Strn) = 0 Then
+                    ws.Cells(r, colStrength).Value = 100
+                    autoStrRows = autoStrRows & IIf(autoStrRows = "", r, ", " & r)
+                End If
+            End If
+
+            ' --- Type-specific rules ---
+            Select Case t
+                Case "MOLARITY SOLUTION"
+                    ' Density and Strength mandatory
+                    If Dens = "" Or Not IsNumeric(Dens) Then
+                        errs = errs & vbCrLf & "Row " & r & ": Density required for Molarity Solution."
+                        ws.Cells(r, colDensity).Interior.color = ERROR_COLOR
+                    End If
+                    If Strn = "" Or Val(Strn) = 0 Then
+                        errs = errs & vbCrLf & "Row " & r & ": Strength (M)/Active (%) required for Molarity Solution."
+                        ws.Cells(r, colStrength).Interior.color = ERROR_COLOR
+                    End If
+
+                Case "SOLVENT"
+                    ' Auto default density to 1
+                    If Dens = "" Then
+                        ws.Cells(r, colDensity).Value = 1
+                        autoSetRows = autoSetRows & IIf(autoSetRows = "", r, ", " & r)
+                    End If
+                    
+                    Case "REAGENT"
+        ' --- Molecular Weight mandatory for Reagents ---
+        If Trim(ws.Cells(r, colMolWt).Value) = "" Or Val(ws.Cells(r, colMolWt).Value) <= 0 Then
+            errs = errs & vbCrLf & "Row " & r & ": Molecular Weight required for Reagent."
+            ws.Cells(r, colMolWt).Interior.color = ERROR_COLOR
+        End If
+            End Select
+        End If
+
+nextRow:
+    Next r
+
+    ' --- Info popups for auto defaults ---
+    If autoSetRows <> "" Then MsgBox "Solvent density blank in row(s): " & autoSetRows & ". Set to 1.", vbInformation
+    If autoStrRows <> "" Then MsgBox "Strength/Active% defaulted to 100 in row(s): " & autoStrRows & ".", vbInformation
+
+    ' --- Error summary popup ---
+    If errs <> "" Then
+        MsgBox "Validation errors:" & vbCrLf & errs, vbCritical, "RMC Validation"
+        ValidateSheet = False
+    Else
+        ValidateSheet = True
+    End If
+End Function
+
+
+
+
+' ============================================================
+' === REVERSE CALCULATION BETWEEN STAGES ===
+' ============================================================
+Private Sub ReverseCalculation(ws As Worksheet)
+    Dim stages As Collection, i As Long
+    Set stages = GetStageRows(ws)
+    If stages.count < 2 Then Exit Sub
+
+    Dim currRow As Long, prevRow As Long
+    For i = stages.count To 2 Step -1
+        currRow = stages(i): prevRow = stages(i - 1)
+        Dim qc As Double, MWc As Double, MWp As Double, Yc As Double
+        qc = Val(ws.Cells(currRow, colQtyReq).Value)
+        MWc = Val(ws.Cells(currRow, colMolWt).Value)
+        MWp = Val(ws.Cells(prevRow, colMolWt).Value)
+        Yc = Val(ws.Cells(currRow, colYield).Value)
+
+        If qc > 0 And MWc > 0 And MWp > 0 And Yc > 0 Then
+            ws.Cells(prevRow, colQtyReq).Value = qc / ((MWc / MWp) * (Yc / 100))
+        End If
+    Next i
+End Sub
+
+
+' ============================================================
+' === QTY REQUIRED CALCULATION — BLOCK LOGIC ===
+' ============================================================
+Private Sub CalculateQtyRequired_AllBlocks(ws As Worksheet)
+    Dim stages As Collection: Set stages = GetStageRows(ws)
+    If stages.count = 0 Then Exit Sub
+    Dim lastRow As Long: lastRow = ws.Cells(ws.Rows.count, colChemName).End(xlUp).row
+
+    ' Identify special (first reagent) row
+    Dim specialRow As Long, r As Long
+    For r = 2 To lastRow
+        If Trim(ws.Cells(r, colChemName).Value) <> "" And Not IsStageRow(ws, r) Then
+            specialRow = r: Exit For
+        End If
+    Next r
+    If specialRow = 0 Then Exit Sub
+
+    ' Calculate special row qty using first stage
+    Dim fs As Long: fs = stages(1)
+    Dim Qs As Double, MWs As Double, Ys As Double, MWsp As Double
+    Qs = Val(ws.Cells(fs, colQtyReq).Value)
+    MWs = Val(ws.Cells(fs, colMolWt).Value)
+    Ys = Val(ws.Cells(fs, colYield).Value)
+    MWsp = Val(ws.Cells(specialRow, colMolWt).Value)
+    If Qs > 0 And MWs > 0 And MWsp > 0 And Ys > 0 Then
+    ws.Cells(specialRow, colQtyReq).Value = Qs / ((MWs / MWsp) * (Ys / 100))
+Else
+    ' Ensure it is explicitly zero, not blank
+    ws.Cells(specialRow, colQtyReq).Value = 0
+End If
+
+
+    ' From special ? before first stage
+    Dim Qb As Double, MWb As Double
+    Qb = Val(ws.Cells(specialRow, colQtyReq).Value)
+    MWb = Val(ws.Cells(specialRow, colMolWt).Value)
+
+    For r = specialRow + 1 To fs - 1
+        ApplyQtyFormula ws, r, Qb, MWb
+    Next r
+
+    ' Between subsequent stages
+    Dim i As Long, startR As Long, endR As Long
+    For i = 1 To stages.count - 1
+        startR = stages(i) + 1
+        endR = stages(i + 1) - 1
+        Qb = Val(ws.Cells(stages(i), colQtyReq).Value)
+        MWb = Val(ws.Cells(stages(i), colMolWt).Value)
+        For r = startR To endR
+            ApplyQtyFormula ws, r, Qb, MWb
+        Next r
+    Next i
+End Sub
+
+
+' === Apply Per-Type Formula ===
+Private Sub ApplyQtyFormula(ws As Worksheet, ByVal r As Long, _
+                            ByVal Qbase As Double, ByVal MWbase As Double)
+                            ' If base qty or base MW is invalid, write 0 (not blank) and exit
+' === Handle zero or invalid base quantities ===
+If Qbase <= 0 Or MWbase <= 0 Then
+    If Trim(ws.Cells(r, colChemName).Value) <> "" And Not IsStageRow(ws, r) Then
+        ' ?? Always overwrite existing values with 0
+        If Val(ws.Cells(r, colQtyReq).Value) <> 0 Then
+            ws.Cells(r, colQtyReq).Value = 0
+        End If
+    End If
+    Exit Sub
+End If
+
+
+    If Trim(ws.Cells(r, colChemName).Value) = "" Or IsStageRow(ws, r) Then Exit Sub
+    Dim t As String: t = UCase(Trim(ws.Cells(r, colType).Value))
+    Dim Eq As Double, MW As Double, Dens As Double, Strn As Double
+    Eq = Val(ws.Cells(r, colMoleEq).Value)
+    MW = Val(ws.Cells(r, colMolWt).Value)
+    Dens = Val(ws.Cells(r, colDensity).Value)
+    Strn = Val(ws.Cells(r, colStrength).Value)
+    If Strn = 0 Then Strn = 100
+
+    Select Case t
+        Case "REAGENT"
+            ws.Cells(r, colQtyReq).Value = (Qbase / MWbase) * (Eq * MW) * (100 / Strn)
+        Case "SOLVENT"
+            ws.Cells(r, colQtyReq).Value = (Qbase * Eq * Dens) / (Strn / 100)
+        Case "MOLARITY SOLUTION"
+            ws.Cells(r, colQtyReq).Value = (Qbase / MWbase) * Eq * (1000 * Dens / Strn)
+        Case "W/W"
+            ws.Cells(r, colQtyReq).Value = Qbase * Eq
+    End Select
+End Sub
+
+
+' ============================================================
+' === QTY CONSUMED ===
+' ============================================================
+Private Sub CalculateQtyConsumed(ws As Worksheet)
+    Dim r As Long, lastRow As Long
+    lastRow = ws.Cells(ws.Rows.count, colChemName).End(xlUp).row
+
+    For r = 2 To lastRow
+        If Trim(ws.Cells(r, colChemName).Value) <> "" Then
+            If IsStageRow(ws, r) Then
+                ws.Cells(r, colRecovery).ClearContents
+                ws.Cells(r, colQtyConsumed).ClearContents
+            Else
+                Dim Q As Double, Rc As Double
+                Q = Val(ws.Cells(r, colQtyReq).Value)
+                Rc = Val(ws.Cells(r, colRecovery).Value)
+                If Q > 0 Then ws.Cells(r, colQtyConsumed).Value = Q * (1 - Rc / 100)
+            End If
+        End If
+    Next r
+End Sub
+
+
+' ============================================================
+' === COST CALCULATION ===
+' ============================================================
+Private Sub CalculateCosts(ws As Worksheet)
+    Dim stages As Collection: Set stages = GetStageRows(ws)
+    If stages.count = 0 Then Exit Sub
+    Dim lastRow As Long: lastRow = ws.Cells(ws.Rows.count, colChemName).End(xlUp).row
+
+    Dim r As Long
+    ' Non-stage cost
+    For r = 2 To lastRow
+        If IsStageRow(ws, r) Then
+            ws.Cells(r, colUnitCost).ClearContents
+        Else
+            Dim uc As Double, qc As Double
+            uc = Val(ws.Cells(r, colUnitCost).Value)
+            qc = Val(ws.Cells(r, colQtyConsumed).Value)
+            If uc > 0 And qc > 0 Then ws.Cells(r, colTotalCost).Value = uc * qc
+        End If
+    Next r
+
+    ' Stage cumulative
+    Dim i As Long, sSum As Double, startR As Long, endR As Long
+    startR = 2
+    For i = 1 To stages.count
+        endR = stages(i) - 1
+        If endR >= startR Then
+            sSum = Application.WorksheetFunction.Sum(ws.Range(ws.Cells(startR, colTotalCost), ws.Cells(endR, colTotalCost)))
+        Else: sSum = 0
+        End If
+        If i = 1 Then
+            ws.Cells(stages(i), colTotalCost).Value = sSum
+        Else
+            ws.Cells(stages(i), colTotalCost).Value = Val(ws.Cells(stages(i - 1), colTotalCost).Value) + sSum
+        End If
+        startR = stages(i) + 1
+    Next i
+
+    ' Final stage unit cost (Total / Qty Req)
+    Dim lastStage As Long: lastStage = stages(stages.count)
+    Dim totCost As Double, qtyReq As Double
+    totCost = Val(ws.Cells(lastStage, colTotalCost).Value)
+    qtyReq = Val(ws.Cells(lastStage, colQtyReq).Value)
+    If qtyReq > 0 Then ws.Cells(lastStage, colUnitCost).Value = totCost / qtyReq
+
+    ' % of cost
+    Dim finalTot As Double: finalTot = Val(ws.Cells(lastStage, colTotalCost).Value)
+    If finalTot <= 0 Then Exit Sub
+
+    For r = 2 To lastRow
+        If Val(ws.Cells(r, colTotalCost).Value) > 0 Then
+            ws.Cells(r, colPctCost).Value = ws.Cells(r, colTotalCost).Value * 100 / finalTot
+        End If
+    Next r
+End Sub
+
+
+' ============================================================
+' === FORMATTING HELPERS ===
+' ============================================================
+Private Sub FormatDecimalPlaces(ws As Worksheet)
+    ws.Columns(colStrength).NumberFormat = "0.00"
+    ws.Columns(colMolWt).NumberFormat = "0.00"
+    ws.Columns(colDensity).NumberFormat = "0.000"
+    ws.Columns(colYield).NumberFormat = "0.0"
+    ws.Columns(colMoleEq).NumberFormat = "0.00"
+    ws.Columns(colQtyReq).NumberFormat = "0.000"
+    ws.Columns(colRecovery).NumberFormat = "0"
+    ws.Columns(colQtyConsumed).NumberFormat = "0.000"
+    ws.Columns(colUnitCost).NumberFormat = "0.00"
+    ws.Columns(colTotalCost).NumberFormat = "0.00"
+    ws.Columns(colPctCost).NumberFormat = "0.00"
+End Sub
+
+
+' ============================================================
+' === UTILITIES ===
+' ============================================================
+Private Function IsStageRow(ws As Worksheet, rowNum As Long) As Boolean
+    Dim clr As Long
+    clr = ws.Cells(rowNum, colChemName).Interior.color
+    IsStageRow = (clr = STAGE_COLOR) Or (ws.Cells(rowNum, colChemName).Interior.ColorIndex = 6) ' 6 = Yellow
+End Function
+
+
+Private Function GetStageRows(ws As Worksheet) As Collection
+    Dim c As New Collection, r As Long, lr As Long
+    lr = ws.Cells(ws.Rows.count, colChemName).End(xlUp).row
+    For r = 2 To lr
+        If IsStageRow(ws, r) Then c.Add r
+    Next r
+    Set GetStageRows = c
+End Function
+
+Private Sub Progress(ByVal pct As Double, ByVal msg As String, Optional ByVal clr As Long = vbGreen)
+    On Error Resume Next
+    frmProgress.UpdateProgress pct, msg, clr
+    On Error GoTo 0
+End Sub
+Private Sub ClearErrorHighlights(ws As Worksheet)
+    Dim ur As Range, c As Range
+    Set ur = ws.UsedRange
+    For Each c In ur
+        If c.Interior.color = ERROR_COLOR Then
+            c.Interior.ColorIndex = xlNone
+        End If
+    Next c
+End Sub
+
+Option Explicit
+
+' ============================================================
+' Creates a floating RMC menu each time a sheet is activated
+' ============================================================
+Public Sub ShowRMCMenu()
+    Dim cb As CommandBar
+    Dim btn As CommandBarButton
+    Const BAR_NAME As String = "RMC Floating Menu"
+
+    ' Delete old bar if it exists
+    On Error Resume Next
+    Application.CommandBars(BAR_NAME).Delete
+    On Error GoTo 0
+
+    ' Create new floating toolbar
+    Set cb = Application.CommandBars.Add(Name:=BAR_NAME, _
+                                         Position:=msoBarFloating, _
+                                         Temporary:=True)
+
+    With cb
+        .Visible = True
+        .Left = 220
+        .Top = 160
+    End With
+
+    ' ========== BUTTON 1: Mark Stage ==========
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    With btn
+        .Caption = "Mark as Stage"
+        .Style = msoButtonIconAndCaption
+        .OnAction = "MarkAsStage"
+    End With
+
+    ' ========== BUTTON 2: Unmark Stage ==========
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    With btn
+        .Caption = "Unmark Stage"
+        .Style = msoButtonIconAndCaption
+        .OnAction = "UnmarkStage"
+    End With
+
+    ' ========== BUTTON 3: Calculate ==========
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    With btn
+        .Caption = "Validate / Calculate"
+        .Style = msoButtonIconAndCaption
+        .OnAction = "CalculateRMC"
+    End With
+
+    ' ========== BUTTON 4: Convert Currency ==========
+    Set btn = cb.Controls.Add(Type:=msoControlButton)
+    With btn
+        .Caption = "Convert Currency"
+        .Style = msoButtonIconAndCaption
+        .OnAction = "OpenCurrencyConverter"
+    End With
+
+' ========== Version3.1 code below ==========
+' ========== BUTTON 5: Lock & Generate Final Sheet ==========
+Set btn = cb.Controls.Add(Type:=msoControlButton)
+With btn
+    .Caption = "Lock and Generate Final Sheet"
+    .Style = msoButtonIconAndCaption
+    .OnAction = "Run_LockAndGenerate"
+End With
+
+' ========== BUTTON 6: Unlock to Edit ==========
+Set btn = cb.Controls.Add(Type:=msoControlButton)
+With btn
+    .Caption = "Unlock to Edit"
+    .Style = msoButtonIconAndCaption
+    .OnAction = "Run_UnlockToEdit"
+End With
+
+' ========== BUTTON 7: View Unlock Logs [DO NOT ACTIVATE THIS]==========
+ 'Set btn = cb.Controls.Add(Type:=msoControlButton)
+ 'With btn
+  ' .Caption = "View Unlock Logs"
+ '.Style = msoButtonIconAndCaption
+ ' .OnAction = "Run_ShowUnlockLogs"
+' End With
+
+' ========== BUTTON 8: View Unlock Logs [ACTIVATE THIS] ==========
+'Set btn = cb.Controls.Add(Type:=msoControlButton)
+'With btn
+ '   .Caption = "View Unlock Logs"
+  '  .Style = msoButtonIconAndCaption
+   ' .OnAction = "OpenUnlockLogViewer"
+'End With
+
+' ========== Version3.1 code above ==========
+
+    ' ========== Optional Enhancement ==========
+    ' Disable Convert Currency button if no stages exist
+    On Error Resume Next
+    Dim ws As Worksheet
+    Set ws = ActiveSheet
+    If ws.Name Like "RMC_*" Then
+        If CountStages(ws) = 0 Then
+            cb.Controls("Convert Currency").Enabled = False
+        End If
+    End If
+    On Error GoTo 0
+
+    cb.Visible = True
+End Sub
+
+' ============================================================
+' Helper: Count how many stages exist in active sheet
+' ============================================================
+Private Function CountStages(ws As Worksheet) As Long
+    Dim r As Long, lastRow As Long
+    lastRow = ws.Cells(ws.Rows.count, 1).End(xlUp).row
+    For r = 2 To lastRow
+        If ws.Cells(r, 1).Interior.color = vbYellow Then
+            CountStages = CountStages + 1
+        End If
+    Next r
+End Function
+
+' ============================================================
+' Launch the Currency Converter user form
+' ============================================================
+Public Sub OpenCurrencyConverter()
+    On Error Resume Next
+    frmCurrencyConverter.Show
+    On Error GoTo 0
+End Sub
+
+' ============================================================
+' RMC V3.1 – New Feature Hooks
+' ============================================================
+
+Public Sub Run_LockAndGenerate()
+    On Error GoTo SafeExit
+
+    Dim ws As Worksheet
+    Set ws = ActiveRMCsheet
+    If ws Is Nothing Then Exit Sub
+
+    ' 1?? Lock main sheet (optional)
+    Call LockMainSheet
+
+    ' 2?? Generate Final Sheet
+    Call GenerateFinalSheet
+
+    ' 3?? Immediately exit after success
+    Exit Sub
+
+SafeExit:
+    On Error Resume Next
+    MsgBox "Something went wrong while generating the final sheet.", vbExclamation
+End Sub
+
+
+Public Sub Run_UnlockToEdit()
+    Call UnlockMainSheet
+End Sub
+
+Public Sub OpenUnlockLogViewer()
+    On Error Resume Next
+    frmUnlockLogs.Show
+    On Error GoTo 0
+End Sub
+
+' ===== RMC V3.1 | Constants =====
+Option Explicit
+
+' --- Sheet Names (for reference only)
+'     These remain for backward compatibility, but the actual working sheet
+'     is determined dynamically via ActiveRMCsheet()
+Public Const RMC_MAIN_SHEET As String = "RMC_Proj. Name"
+Public Const RMC_FINAL_SHEET As String = "Final RMC Proj.Name"
+Public Const RMC_UNLOCK_LOG_SHEET As String = "_UnlockLog"
+
+' --- Fonts & Sizes
+Public Const FONT_NAME As String = "Arial Narrow"
+Public Const FSZ_TITLE As Long = 14
+Public Const FSZ_INFO As Long = 12
+Public Const FSZ_TABLE As Long = 10
+
+' --- Colors (RGB)
+Public Const COL_HDR_R As Long = 250
+Public Const COL_HDR_G As Long = 191
+Public Const COL_HDR_B As Long = 143
+
+Public Const COL_STAGE_R As Long = 252
+Public Const COL_STAGE_G As Long = 213
+Public Const COL_STAGE_B As Long = 180
+
+' --- Other Constants
+Public Const TITLE_TEXT As String = "Raw Material Cost Sheet"
+
+' --- Columns
+Public Const LAST_COL_LETTER As String = "P"   ' A..P domain
+Public Const LAST_COL As Long = 16             ' A=1 ... P=16
+
+' ===== RMC V3.1 | Final Sheet Builder (Meta-Driven) =====
+Option Explicit
+
+Public Sub GenerateFinalSheet()
+    Dim wsMain As Worksheet, wsFinal As Worksheet
+    Dim wsMeta As Worksheet
+    Dim lastDataRow As Long, headerRow As Long, infoRow As Long
+    Dim lastCol As Long, rngTable As Range, finalName As String
+
+    ' -------------------------------------------------------
+    ' Identify active RMC sheet
+    ' -------------------------------------------------------
+    Set wsMain = ActiveRMCsheet
+    If wsMain Is Nothing Then Exit Sub
+
+    finalName = Replace(wsMain.Name, "RMC_", "Final RMC ")
+
+    ' -------------------------------------------------------
+    ' Find metadata for this sheet in _RMC_Meta
+    ' -------------------------------------------------------
+    On Error Resume Next
+    Set wsMeta = ThisWorkbook.Worksheets("_RMC_Meta")
+    On Error GoTo 0
+
+    Dim projName As String, customer As String, dt As String, preparedBy As String
+
+    If Not wsMeta Is Nothing Then
+        Dim r As Range
+        Set r = wsMeta.Columns(1).Find(wsMain.Name, LookAt:=xlWhole)
+        If Not r Is Nothing Then
+            projName = wsMeta.Cells(r.row, 2).Value
+            customer = wsMeta.Cells(r.row, 3).Value
+            dt = wsMeta.Cells(r.row, 4).Value
+            preparedBy = wsMeta.Cells(r.row, 5).Value
+        End If
+    End If
+
+    ' -------------------------------------------------------
+    ' Delete old final sheet if it exists
+    ' -------------------------------------------------------
+    Application.DisplayAlerts = False
+    On Error Resume Next
+    ThisWorkbook.Worksheets(finalName).Delete
+    On Error GoTo 0
+    Application.DisplayAlerts = True
+
+    ' -------------------------------------------------------
+    ' Create new sheet
+    ' -------------------------------------------------------
+    Set wsFinal = ThisWorkbook.Worksheets.Add(After:=wsMain)
+    wsFinal.Name = finalName
+
+    lastCol = LAST_COL
+    lastDataRow = LastUsedRow(wsMain, lastCol)
+
+    ' -------------------------------------------------------
+    ' 1?? TITLE
+    ' -------------------------------------------------------
+    Dim titleRow As Long: titleRow = 2
+    wsFinal.Rows(1).RowHeight = 15
+    With wsFinal
+        .Range(.Cells(titleRow, 1), .Cells(titleRow, lastCol)).Merge
+        .Cells(titleRow, 1).Value = "Raw Material Cost Sheet"
+        SetRangeFont .Cells(titleRow, 1), FSZ_TITLE, True, False, True
+        .Cells(titleRow, 1).Font.color = RGB(60, 60, 60)
+    End With
+
+    ' -------------------------------------------------------
+    ' 2?? PROJECT INFO BLOCK (from _RMC_Meta)
+    ' -------------------------------------------------------
+    infoRow = titleRow + 1
+    Dim rInfo As Long: rInfo = infoRow
+
+    If projName <> "" Then AddInfoRow wsFinal, rInfo, "Name of the Project", projName: rInfo = rInfo + 1
+    If preparedBy <> "" Then AddInfoRow wsFinal, rInfo, "Prepared By", preparedBy: rInfo = rInfo + 1
+    If customer <> "" Then AddInfoRow wsFinal, rInfo, "Customer", customer: rInfo = rInfo + 1
+    If dt <> "" Then AddInfoRow wsFinal, rInfo, "Date", dt: rInfo = rInfo + 1
+
+    wsFinal.Range(wsFinal.Cells(infoRow, 1), wsFinal.Cells(rInfo - 1, lastCol)).HorizontalAlignment = xlCenter
+
+    ' -------------------------------------------------------
+    ' 3?? HEADERS + DATA
+    ' -------------------------------------------------------
+    headerRow = rInfo + 1
+    Dim col As Long
+    For col = 1 To lastCol
+        wsFinal.Cells(headerRow, col).Value = wsMain.Cells(1, col).Value
+    Next col
+
+    SetRangeFont wsFinal.Rows(headerRow), FSZ_TABLE, True, False, True
+    FillColor wsFinal.Range(wsFinal.Cells(headerRow, 1), wsFinal.Cells(headerRow, lastCol)), _
+          COL_HDR_R, COL_HDR_G, COL_HDR_B
+    ThinBorders wsFinal.Range(wsFinal.Cells(headerRow, 1), wsFinal.Cells(headerRow, lastCol))
+
+
+    ' Copy all data rows
+    Dim srcStart As Long: srcStart = 2
+    wsMain.Range(wsMain.Cells(srcStart, 1), wsMain.Cells(lastDataRow, lastCol)).Copy
+    wsFinal.Cells(headerRow + 1, 1).PasteSpecial xlPasteValues
+    wsFinal.Cells(headerRow + 1, 1).PasteSpecial xlPasteFormats
+    Application.CutCopyMode = False
+
+    ' Highlight stage rows
+    Dim dataR As Long, targetR As Long
+    targetR = headerRow + 1
+    For dataR = srcStart To lastDataRow
+        If wsMain.Cells(dataR, 1).Interior.color = vbYellow Then
+            FillColor wsFinal.Range(wsFinal.Cells(targetR, 1), wsFinal.Cells(targetR, lastCol)), COL_STAGE_R, COL_STAGE_G, COL_STAGE_B
+            wsFinal.Rows(targetR).Font.bold = True
+        End If
+        targetR = targetR + 1
+    Next dataR
+
+    ' Borders + Fit
+    Set rngTable = wsFinal.Range(wsFinal.Cells(headerRow, 1), wsFinal.Cells(targetR - 1, lastCol))
+    ThinBorders rngTable
+    ThickOutsideBorder rngTable
+    AutoFitTableCols wsFinal, headerRow, targetR - 1, lastCol
+
+    ' -------------------------------------------------------
+    ' 4?? Final Touches
+    ' -------------------------------------------------------
+    
+    MsgBox "Final sheet generated successfully (" & finalName & ").", vbInformation
+End Sub
+
+
+' Helper: Adds one label-value pair
+Private Sub AddInfoRow(ws As Worksheet, rowN As Long, labelTxt As String, valTxt As String)
+    With ws
+        .Cells(rowN, 1).Value = labelTxt & ":"
+        .Cells(rowN, 2).Value = valTxt
+        SetRangeFont .Cells(rowN, 1), FSZ_INFO, True, False, False
+        SetRangeFont .Cells(rowN, 2), FSZ_INFO, False, False, False
+        .Range(.Cells(rowN, 2), .Cells(rowN, LAST_COL)).Merge
+    End With
+End Sub
+
+
+' ===== RMC V3.1 | Helpers =====
+Option Explicit
+
+' ============================================================
+' Safe sheet retrieval by name
+' ============================================================
+Public Function ws(Name As String) As Worksheet
+    On Error Resume Next
+    Set ws = ThisWorkbook.Worksheets(Name)
+    On Error GoTo 0
+End Function
+
+' ============================================================
+' Get Main Worksheet (used for backward compatibility)
+' ============================================================
+Public Function MainWS() As Worksheet
+    Set MainWS = ws(RMC_MAIN_SHEET)
+    If MainWS Is Nothing Then Err.Raise 5, , "Main sheet '" & RMC_MAIN_SHEET & "' not found."
+End Function
+
+' ============================================================
+' Ensure a sheet exists; create if not
+' ============================================================
+Public Function EnsureSheet(Name As String) As Worksheet
+    Dim w As Worksheet
+    Set w = ws(Name)
+    If w Is Nothing Then
+        Set w = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.count))
+        w.Name = Name
+    End If
+    Set EnsureSheet = w
+End Function
+
+' ============================================================
+' Ensure Unlock Log sheet exists (view-protected)
+' ============================================================
+Public Sub EnsureUnlockLogSheet()
+    Dim w As Worksheet
+    Set w = ws(RMC_UNLOCK_LOG_SHEET)
+    If w Is Nothing Then
+        Set w = ThisWorkbook.Worksheets.Add(After:=ThisWorkbook.Sheets(ThisWorkbook.Sheets.count))
+        w.Name = RMC_UNLOCK_LOG_SHEET
+        With w
+            .Range("A1:E1").Value = Array("Timestamp", "User ID", "Windows Login", "Computer Name", "Status")
+            .Rows(1).Font.bold = True
+            .Columns("A:E").EntireColumn.AutoFit
+        End With
+        w.Visible = xlSheetVeryHidden
+    End If
+End Sub
+
+' ============================================================
+' Show Unlock Log in view-only mode
+' ============================================================
+Public Sub ShowUnlockLogViewOnly()
+    Dim w As Worksheet
+    Set w = ws(RMC_UNLOCK_LOG_SHEET)
+    If w Is Nothing Then
+        Call EnsureUnlockLogSheet
+        Set w = ws(RMC_UNLOCK_LOG_SHEET)
+    End If
+
+    w.Visible = xlSheetVisible
+    w.Activate
+
+    ' View-only protection (no password)
+    With w
+        .Protect DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=False
+        .EnableSelection = xlNoSelection
+    End With
+End Sub
+
+' ============================================================
+' Hide Unlock Log sheet (back to very hidden)
+' ============================================================
+Public Sub HideUnlockLog()
+    Dim w As Worksheet
+    Set w = ws(RMC_UNLOCK_LOG_SHEET)
+    If Not w Is Nothing Then
+        w.Visible = xlSheetVeryHidden
+        On Error Resume Next
+        w.Unprotect
+        On Error GoTo 0
+    End If
+ End Sub
+
+' ============================================================
+' Standardized font formatting for ranges
+' ============================================================
+Public Sub SetRangeFont(rg As Range, _
+                        Optional sz As Long = FSZ_TABLE, _
+                        Optional bold As Boolean = False, _
+                        Optional italic As Boolean = False, _
+                        Optional center As Boolean = False)
+    With rg
+        .Font.Name = FONT_NAME
+        .Font.Size = sz
+        .Font.bold = bold
+        .Font.italic = italic
+        If center Then
+            .HorizontalAlignment = xlCenter
+            .VerticalAlignment = xlCenter
+        End If
+    End With
+End Sub
+
+' ============================================================
+' Fill background color for a given range
+' ============================================================
+Public Sub FillColor(rg As Range, r As Long, G As Long, B As Long)
+    rg.Interior.color = RGB(r, G, B)
+End Sub
+
+' ============================================================
+' Apply thin borders around a range
+' ============================================================
+Public Sub ThinBorders(rg As Range)
+    With rg.Borders
+        .LineStyle = xlContinuous
+        .Weight = xlThin
+        .color = RGB(0, 0, 0)
+    End With
+End Sub
+
+' ============================================================
+' Apply thick outside borders around a range
+' ============================================================
+Public Sub ThickOutsideBorder(rg As Range)
+    With rg.Borders(xlEdgeLeft)
+        .LineStyle = xlContinuous
+        .Weight = xlMedium
+    End With
+    With rg.Borders(xlEdgeRight)
+        .LineStyle = xlContinuous
+        .Weight = xlMedium
+    End With
+    With rg.Borders(xlEdgeTop)
+        .LineStyle = xlContinuous
+        .Weight = xlMedium
+    End With
+    With rg.Borders(xlEdgeBottom)
+        .LineStyle = xlContinuous
+        .Weight = xlMedium
+    End With
+End Sub
+
+' ============================================================
+' Auto-fit columns based on header + data length
+' ============================================================
+Public Sub AutoFitTableCols(w As Worksheet, firstRow As Long, lastRow As Long, lastCol As Long)
+    w.Range(w.Cells(firstRow, 1), w.Cells(lastRow, lastCol)).EntireColumn.AutoFit
+End Sub
+
+' ============================================================
+' Find last used row in worksheet (up to a column)
+' ============================================================
+Public Function LastUsedRow(w As Worksheet, Optional upToCol As Long = LAST_COL) As Long
+    Dim r As Long, c As Long, rr As Long
+    r = w.Cells(w.Rows.count, 1).End(xlUp).row
+    For c = 2 To upToCol
+        rr = w.Cells(w.Rows.count, c).End(xlUp).row
+        If rr > r Then r = rr
+    Next c
+    If r < 1 Then r = 1
+    LastUsedRow = r
+End Function
+
+' ============================================================
+' Detect the current active RMC sheet dynamically
+' ============================================================
+Public Function ActiveRMCsheet() As Worksheet
+    Dim ws As Worksheet
+    Set ws = ActiveSheet
+    If ws Is Nothing Then Exit Function
+
+    If Left(ws.Name, 4) = "RMC_" Then
+        Set ActiveRMCsheet = ws
+    Else
+        MsgBox "Please activate an RMC sheet (RMC_*) before running this action.", vbExclamation
+        Set ActiveRMCsheet = Nothing
+    End If
+End Function
+
+' ===== RMC V3.1 | Lock / Unlock / Logging =====
+Option Explicit
+
+' -----------------------------------------------------------------
+' ?? LOCK MAIN SHEET after generating Final Sheet
+' -----------------------------------------------------------------
+Public Sub LockMainSheet()
+    Dim ws As Worksheet
+    Set ws = ActiveRMCsheet
+    If ws Is Nothing Then Exit Sub
+
+    ' Only proceed if sheet is not already protected
+    If ws.ProtectContents Then
+        MsgBox "Main sheet is already locked.", vbInformation
+        Exit Sub
+    End If
+
+    ' Optional safety: convert all formulas to values
+    On Error Resume Next
+    ws.UsedRange.Value = ws.UsedRange.Value
+    On Error GoTo 0
+
+    ' Protect sheet (no password; toggle only via code)
+    ws.Protect DrawingObjects:=True, Contents:=True, Scenarios:=True, UserInterfaceOnly:=False
+
+    MsgBox "Main sheet has been locked for edits." & vbCrLf & _
+           "You can now open the Final RMC Sheet for reference.", vbInformation
+End Sub
+
+
+' -----------------------------------------------------------------
+' ?? UNLOCK MAIN SHEET with ID input + system log
+' -----------------------------------------------------------------
+Public Sub UnlockMainSheet()
+    Dim ws As Worksheet
+    Set ws = ActiveRMCsheet
+    If ws Is Nothing Then Exit Sub
+
+    ' Ask for ID number
+    Dim userID As String
+    userID = InputBox("Enter your ID number to unlock:", "RMC Unlock Verification")
+    If Trim(userID) = "" Then
+        MsgBox "Unlock cancelled — no ID entered.", vbExclamation
+        LogUnlockAction userID, "Cancelled"
+        Exit Sub
+    End If
+
+    ' Gather system details
+    Dim sysUser As String, compName As String
+    sysUser = Environ$("Username")
+    compName = Environ$("ComputerName")
+
+    ' Check current state
+    If ws.ProtectContents Then
+        ws.Unprotect
+        LogUnlockAction userID, "Unlocked"
+        MsgBox "Main sheet unlocked for editing.", vbInformation
+    Else
+        LogUnlockAction userID, "Already Unlocked"
+        MsgBox "Sheet is not currently locked.", vbInformation
+    End If
+End Sub
+
+
+' -----------------------------------------------------------------
+' ?? LOG UNLOCK ACTION
+' -----------------------------------------------------------------
+Private Sub LogUnlockAction(ByVal userID As String, ByVal status As String)
+    Dim wsLog As Worksheet, nextRow As Long
+    EnsureUnlockLogSheet
+    Set wsLog = ws(RMC_UNLOCK_LOG_SHEET)
+
+    With wsLog
+        nextRow = .Cells(.Rows.count, 1).End(xlUp).row + 1
+        .Cells(nextRow, 1).Value = Format(Now, "dd-mmm-yyyy hh:mm:ss AM/PM")
+        .Cells(nextRow, 2).Value = userID
+        .Cells(nextRow, 3).Value = Environ$("Username")
+        .Cells(nextRow, 4).Value = Environ$("ComputerName")
+        .Cells(nextRow, 5).Value = status
+        .Rows(nextRow).Font.Size = FSZ_TABLE
+        .Columns("A:E").AutoFit
+    End With
+
+    ' Hide log again after update
+    HideUnlockLog
+End Sub
+
+
+' -----------------------------------------------------------------
+' ?? VIEW UNLOCK LOGS (read-only mode)
+' -----------------------------------------------------------------
+Public Sub ShowUnlockLogs()
+    ShowUnlockLogViewOnly
+    MsgBox "Unlock logs opened in view-only mode." & vbCrLf & _
+           "Close this sheet when done — it will auto-hide again.", vbInformation
+End Sub
+
+'-----------------------------------
+' Erase data by admin only
+'-----------------------------------
+'Sub CLEAR_ALL_UNLOCK_LOGS()
+'On Error Resume Next
+'frmUnlockLogs.lstLogs.Clear
+'Set UnlockLogs = Nothing
+'Set UnlockLogs = New Collection
+
+'MsgBox "All Unlock logs cleared", vbInformation
+'End Sub
+
+' ===== RMC V3.1 | Validation & Currency Sync =====
+Option Explicit
+
+' ============================================================
+' MAIN: Recalculate everything on the main RMC sheet
+' ============================================================
+Public Sub RecalculateAll()
+    Dim ws As Worksheet
+    Set ws = ActiveRMCsheet
+    If ws Is Nothing Then Exit Sub
+
+    Application.CalculateFullRebuild
+    ws.Calculate
+
+    ' Optional: call your existing CalculateRMC if defined
+    On Error Resume Next
+    Call CalculateRMC
+    On Error GoTo 0
+
+    Debug.Print "RecalculateAll completed for: " & ws.Name
+End Sub
+
+
+' ============================================================
+' Reapply existing currency conversion after recalculation
+' Only runs if THIS RMC sheet already has a conversion row
+' ============================================================
+Public Sub ApplyLastCurrency()
+
+    Dim ws As Worksheet
+    Dim lastRow As Long, r As Long
+    Dim conversionRow As Long
+    Dim conversionLabel As String
+
+    Set ws = ActiveRMCsheet
+    If ws Is Nothing Then Exit Sub
+
+    ' --------------------------------------------------------
+    ' Check whether THIS sheet already has a currency conversion
+    ' --------------------------------------------------------
+    lastRow = ws.Cells(ws.Rows.count, 1).End(xlUp).row
+    conversionRow = 0
+
+    For r = lastRow To 2 Step -1
+        If InStr(1, UCase$(CStr(ws.Cells(r, 1).Value)), _
+                 "CONVERTED (1 ") > 0 Then
+
+            conversionRow = r
+            conversionLabel = CStr(ws.Cells(r, 1).Value)
+            Exit For
+        End If
+    Next r
+
+    ' No previous conversion on this sheet -> do nothing
+    If conversionRow = 0 Then
+        Debug.Print "No existing currency conversion on this sheet."
+        Exit Sub
+    End If
+
+
+    ' --------------------------------------------------------
+    ' Read currency code and rate from existing conversion line
+    '
+    ' Expected format:
+    ' Converted (1 USD = INR 80.00)
+    ' --------------------------------------------------------
+    Dim lastCurrency As String
+    Dim lastRate As Double
+
+    Dim pStart As Long
+    Dim pINR As Long
+    Dim pEnd As Long
+
+    pStart = InStr(1, conversionLabel, "Converted (1 ", vbTextCompare)
+    pINR = InStr(1, conversionLabel, " = INR ", vbTextCompare)
+    pEnd = InStr(pINR + 1, conversionLabel, ")")
+
+    If pStart > 0 And pINR > 0 And pEnd > pINR Then
+
+        lastCurrency = Trim$(Mid$(conversionLabel, _
+                       pStart + Len("Converted (1 "), _
+                       pINR - (pStart + Len("Converted (1 "))))
+
+        lastRate = Val(Mid$(conversionLabel, _
+                   pINR + Len(" = INR "), _
+                   pEnd - (pINR + Len(" = INR "))))
+    End If
+
+
+    ' --------------------------------------------------------
+    ' Safety fallback to stored setting if label cannot be read
+    ' --------------------------------------------------------
+    If lastCurrency = "" Or lastRate <= 0 Then
+
+        lastCurrency = GetSetting("RMC_System", _
+                                  "Currency", _
+                                  "LastCode", "")
+
+        lastRate = Val(GetSetting("RMC_System", _
+                                  "Currency", _
+                                  "LastRate", "0"))
+    End If
+
+    If lastCurrency = "" Or lastRate <= 0 Then
+        Debug.Print "Currency information could not be recovered."
+        Exit Sub
+    End If
+
+
+    ' --------------------------------------------------------
+    ' Find the last stage row
+    ' --------------------------------------------------------
+    Dim lastStage As Long
+    lastStage = 0
+
+    For r = ws.Cells(ws.Rows.count, 1).End(xlUp).row To 2 Step -1
+        If ws.Cells(r, 1).Interior.color = vbYellow Then
+            lastStage = r
+            Exit For
+        End If
+    Next r
+
+    If lastStage = 0 Then Exit Sub
+
+
+    ' --------------------------------------------------------
+    ' Remove old conversion and old timestamp
+    ' --------------------------------------------------------
+    For r = ws.Cells(ws.Rows.count, 1).End(xlUp).row To 2 Step -1
+
+        If InStr(1, UCase$(CStr(ws.Cells(r, 1).Value)), _
+                 "CONVERTED (1 ") > 0 _
+        Or InStr(1, UCase$(CStr(ws.Cells(r, 1).Value)), _
+                 "UPDATED ON:") > 0 Then
+
+            ws.Rows(r).Delete
+        End If
+
+    Next r
+
+
+    ' --------------------------------------------------------
+    ' Read NEW calculated INR values from final stage
+    ' --------------------------------------------------------
+    Dim lastUnit As Double
+    Dim lastTotal As Double
+
+    lastUnit = Val(ws.Cells(lastStage, 12).Value)
+    lastTotal = Val(ws.Cells(lastStage, 13).Value)
+
+
+    ' --------------------------------------------------------
+    ' Insert refreshed conversion row
+    ' --------------------------------------------------------
+    Dim convRow As Long
+    convRow = lastStage + 1
+
+    ws.Rows(convRow).Insert Shift:=xlDown
+
+    With ws
+
+        .Cells(convRow, 1).Value = _
+            "Converted (1 " & lastCurrency & _
+            " = INR " & Format$(lastRate, "0.00") & ")"
+
+        .Cells(convRow, 1).Font.bold = True
+
+        .Cells(convRow, 12).Value = _
+            lastCurrency & " " & _
+            Format$(lastUnit / lastRate, "0.00")
+
+        .Cells(convRow, 13).Value = _
+            lastCurrency & " " & _
+            Format$(lastTotal / lastRate, "0.00")
+
+        .Rows(convRow).Interior.color = RGB(220, 255, 220)
+
+
+        ' ----------------------------------------------------
+        ' New timestamp
+        ' ----------------------------------------------------
+        .Cells(convRow + 1, 1).Value = _
+            "Updated on: " & _
+            Format$(Now, "dd-mmm-yyyy hh:mm AM/PM")
+
+        .Cells(convRow + 1, 1).Font.italic = True
+        .Cells(convRow + 1, 1).Font.color = RGB(100, 100, 100)
+
+        .Rows(convRow + 1).Interior.color = _
+            RGB(245, 245, 245)
+
+    End With
+
+
+    ' Keep stored currency aligned
+    StoreLastCurrency lastCurrency, lastRate
+
+    Debug.Print "Currency refreshed: " & _
+                lastCurrency & " @ " & lastRate
+
+End Sub
+
+' ============================================================
+' Optional utility to save latest currency selection
+' Call this from your Currency Converter form when user clicks Convert
+' ============================================================
+Public Sub StoreLastCurrency(ByVal code As String, ByVal rate As Double)
+    SaveSetting "RMC_System", "Currency", "LastCode", code
+    SaveSetting "RMC_System", "Currency", "LastRate", CStr(rate)
+End Sub
+
+
+
+

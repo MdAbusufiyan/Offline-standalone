@@ -1,0 +1,5 @@
+/ .venv
+# RMC.xlsx
+~$RMC.xlsx
+.pync
+.vscode

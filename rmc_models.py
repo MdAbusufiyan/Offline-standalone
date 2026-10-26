@@ -8,9 +8,9 @@ class RMCRow:
     is_stage: bool = False
 
     cas_no: str = ""
-    molecular_type: str | None = None
+    material_type: str | None = None
 
-    Strength: float | None = None
+    strength: float | None = None
     molecular_weight: float | None = None
     density: float | None = None
     Yield_percentage: float | None = None
@@ -23,15 +23,17 @@ class RMCRow:
     unit_cost_per_kg: float | None = None
     total_cost: float | None = None
     cost_percentage: float | None = None
+    source: str | None = None
+    remarks: str | None = None
 
 # Project Information DATA
 @dataclass
-class RMCProjects:
+class RMCProject:
     project_name: str
     customer: str = ""
     prepared_by: str = ""
     date: str = ""
 
     target_qty_kg: float = 0.0
-    row: list[RMCRow] = field(default_factory=list)
+    rows: list[RMCRow] = field(default_factory=list)
 

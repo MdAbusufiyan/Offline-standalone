@@ -1,7 +1,5 @@
-from MYRMC import RMCProject, RMCRow, calculate_required_quantities
-from MYRMC import calculate_qty_consumed
-from MYRMC import calculate_costs
-from MYRMC import calculate_rmc
+from math_engine import RMCProject, RMCRow
+from math_engine import calculate_rmc
 
 project = RMCProject(
     project_name="Quantity Test",

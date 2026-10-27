@@ -1,9 +1,6 @@
 from dataclasses import dataclass, field
 
-
-# ==================================================
 # SECTION 1: RMC DATA MODELS
-# ==================================================
 
 @dataclass
 class RMCRow:
@@ -53,9 +50,9 @@ class RMCProject:
     final_total_cost_rs: float | None = None
     final_unit_cost_per_kg: float | None = None
 
-# ==================================================
+
 # SECTION 2: MATERIAL QUANTITY FORMULAS
-# ==================================================
+
 
 def calculate_reagent_qty(
         base_qty: float,
@@ -96,9 +93,9 @@ def calculate_ww_qty(
 ) -> float:
     return base_qty * equivalent
 
-# ==================================================
+
 # SECTION 3: MATERIAL-TYPE SELECTOR
-# ==================================================
+
 
 def calculate_material_qty(
         row: RMCRow,
@@ -145,9 +142,9 @@ def calculate_material_qty(
             f"Unsupporated material type: {material_type}"
         )
 
-# ==================================================
+
 # SECTION 4: BACKWARD STAGE CALCULATION
-# ==================================================
+
 
 def calculate_backward_stage_quantities(
         project: RMCProject,
@@ -166,20 +163,31 @@ def calculate_backward_stage_quantities(
     # backwards logic
     for i in range(len(stages) - 1, 0, -1):
         current_stage = stages[i]
-        pervious_stage = stages[i - 1]
+        previous_stage = stages[i - 1]
 
         current_qty = current_stage.qty_required_kg
         current_mw = current_stage.molecular_weight
-        pervious_mw = pervious_stage.molecular_weight
+        previous_mv = previous_stage.molecular_weight
         current_yield = current_stage.yield_percentage
 
-        pervious_stage.qty_required_kg = (
-            current_qty/((current_mw/pervious_mw)*(current_yield/100))
-        )
+        if (
+            current_qty is not None
+            and current_qty > 0
+            and current_mw is not None
+            and current_mw > 0
+            and previous_mv is not None
+            and previous_mv > 0
+            and current_yield is not None
+            and current_yield > 0
+        ):
 
-# ==================================================
+            previous_stage.qty_required_kg = (
+                current_qty/((current_mw/previous_mv)*(current_yield/100))
+            )
+
+
 # SECTION 5: MASTER QTY REQUIRED CALCULATION
-# ==================================================
+
 
 def calculate_starting_material_qty(
     first_stage: RMCRow,
@@ -249,6 +257,9 @@ def calculate_required_quantities(
     for row in project.rows:
 
         if row.is_stage:
+            if row is stages[-1]:
+                break
+
             base_row = row
             continue
 
@@ -298,34 +309,33 @@ def calculate_costs(project: RMCProject) -> None:
             row.total_cost_rs = qty_consumed * unit_cost
             block_material_cost += row.total_cost_rs
       
-        #  final stage cummulative cost
-        stage_rows = [row for row in project.rows if row.is_stage]
-        if not stage_rows:
-            raise ValueError("Atleast one stage is required.")
+    #  final stage cummulative cost
+    stage_rows = [row for row in project.rows if row.is_stage]
+    if not stage_rows:
+        raise ValueError("Atleast one stage is required.")
 
-        final_stage = stage_rows[-1]
-        final_cost = final_stage.total_cost_rs or 0.0
-        project.final_total_cost_rs = final_cost
+    final_stage = stage_rows[-1]
+    final_cost = final_stage.total_cost_rs or 0.0
+    project.final_total_cost_rs = final_cost
 
-        if project.target_qty_kg > 0:
-            project.final_unit_cost_per_kg = (
-                final_cost / project.target_qty_kg
-            )
+    if project.target_qty_kg > 0:
+        project.final_unit_cost_per_kg = (
+            final_cost / project.target_qty_kg
+        )
+    else:
+        project.final_unit_cost_per_kg = None
+
+    # calculate each rows precentage of final batch cost.
+    for row in project.rows:
+        if final_cost > 0 and row.total_cost_rs is not None:
+            row.cost_percentage_rs = (
+                row.total_cost_rs / final_cost
+            ) * 100.0
         else:
-            project.final_unit_cost_per_kg = None
+            row.cost_percentage_rs = None
 
-        # calculate each rows precentage of final batch cost.
-        for row in project.rows:
-            if final_cost > 0 and row.total_cost_rs is not None:
-                row.cost_percentage_rs = (
-                    row.total_cost_rs / final_cost
-                ) * 100.0
-            else:
-                row.cost_percentage_rs = None
 
-# ==================================================
 # SECTION 6: MASTER RMC CALCULATION
-# ==================================================
 
 def calculate_rmc(project: RMCProject) -> None:
     calculate_required_quantities(project)

@@ -27,8 +27,8 @@ class RMCRow:
 
     # Cost results
     unit_cost_per_kg: float | None = None
-    total_cost: float | None = None
-    cost_percentage: float | None = None
+    total_cost_rs: float | None = None
+    cost_percentage_rs: float | None = None
 
     # Additional information
     source: str = ""
@@ -49,6 +49,9 @@ class RMCProject:
     # All materials and stages
     rows: list[RMCRow] = field(default_factory=list)
 
+    # Cost fields
+    final_total_cost_rs: float | None = None
+    final_unit_cost_per_kg: float | None = None
 
 # ==================================================
 # SECTION 2: MATERIAL QUANTITY FORMULAS
@@ -276,3 +279,55 @@ def calculate_qty_consumed(project: RMCProject) -> None:
         row.qty_consumed_kg = (
             row.qty_required_kg * (1 - recovery / 100.0)
         )
+
+def calculate_costs(project: RMCProject) -> None:
+    running_stage_cost = 0.0
+    block_material_cost = 0.0
+
+    for row in project.rows:
+        if row.is_stage:
+            row.total_cost_rs = (
+                running_stage_cost + block_material_cost
+            )
+            running_stage_cost = row.total_cost_rs
+            block_material_cost = 0.0
+        else:
+            qty_consumed = row.qty_consumed_kg or 0.0
+            unit_cost = row.unit_cost_per_kg or 0.0
+
+            row.total_cost_rs = qty_consumed * unit_cost
+            block_material_cost += row.total_cost_rs
+      
+        #  final stage cummulative cost
+        stage_rows = [row for row in project.rows if row.is_stage]
+        if not stage_rows:
+            raise ValueError("Atleast one stage is required.")
+
+        final_stage = stage_rows[-1]
+        final_cost = final_stage.total_cost_rs or 0.0
+        project.final_total_cost_rs = final_cost
+
+        if project.target_qty_kg > 0:
+            project.final_unit_cost_per_kg = (
+                final_cost / project.target_qty_kg
+            )
+        else:
+            project.final_unit_cost_per_kg = None
+
+        # calculate each rows precentage of final batch cost.
+        for row in project.rows:
+            if final_cost > 0 and row.total_cost_rs is not None:
+                row.cost_percentage_rs = (
+                    row.total_cost_rs / final_cost
+                ) * 100.0
+            else:
+                row.cost_percentage_rs = None
+
+# ==================================================
+# SECTION 6: MASTER RMC CALCULATION
+# ==================================================
+
+def calculate_rmc(project: RMCProject) -> None:
+    calculate_required_quantities(project)
+    calculate_qty_consumed(project)
+    calculate_costs(project)

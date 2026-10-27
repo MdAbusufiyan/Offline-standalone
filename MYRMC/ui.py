@@ -1,6 +1,8 @@
 import tkinter as tk
 from tkinter import ttk
 from tksheet import Sheet
+from tkinter import messagebox
+from math_engine import RMCProject, RMCRow, calculate_rmc
 
 root = tk.Tk()
 root.title("RMC Calculator")
@@ -215,17 +217,17 @@ for column_letter in calculated_columns:
         )
     )
 
-# give the column a subtle background colour
+    # give the column a subtle background colour
 
-recipe_sheet.named_span(
-    recipe_sheet.span(
-        column_letter,
-        name=f"{column_letter.lower()}_calculated_colour",
-        type_="highlight",
-        bg="#EEF2F7",
-        fg="#344054"
+    recipe_sheet.named_span(
+        recipe_sheet.span(
+            column_letter,
+            name=f"{column_letter.lower()}_calculated_colour",
+            type_="highlight",
+            bg="#EEF2F7",
+            fg="#344054"
+        )
     )
-)
 
 # table column widths
 
@@ -250,7 +252,73 @@ recipe_sheet.default_header_height(42)
 
 recipe_sheet.default_row_height(28)
 
+# read project and recipe inputs
+
+def test_read_inputs():
+    # Read the project details
+
+    project_name = project_name_var.get().strip()
+    customer = customer_var.get().strip()
+    prepared_by = prepared_by_var.get().strip()
+    project_date = project_date_var.get().strip()
+    target_qty = target_qty_var.get().strip()
+
+    # Display project details in the terminal
+
+    print("\n ---Project Details ---")
+    print(f"Project Name: {project_name}")
+    print(f"Customer: {customer}")
+    print(f"Perpared By: {prepared_by}")
+    print(f"Project Date: {project_date}")
+    print(f"Target Batch Quantity (kg): {target_qty}")
+
+    # real all the recipe table cells
+
+    table_data = recipe_sheet.data
+
+    print("\n-- Recipe Table Data ---")
+
+    populated_rows = 0
+
+    for row_number, row_data in enumerate(table_data, start=1):
+        # ignore rows where every cell empty
+
+        has_data = any(
+            value is not None and str(value).strip()
+            for value in row_data
+        )
+
+        if has_data:
+            populated_rows +=1
+            print(f"Row {row_number}: {row_data}")
+
+    if populated_rows == 0:
+        print("No recipe rows have been entered")
+
+    #confirm input are read
+
+    messagebox.showinfo(
+        "Input Read Test",
+        f"Project details and recipe table were read. \n\n"
+        f"Non-empty recipe rows: {populated_rows}\n\n"
+        f"Check the terminal to see the capture value"
+    )
+
+# TEST BUTTON
+
+test_button = ttk.Button(
+    recipe_frame,
+    text="Test Read Inputs",
+    command=test_read_inputs
+)
+
+test_button.pack(
+    anchor="e",
+    pady=(0, 6)
+)
+
 recipe_sheet.pack(
+
     fill="both",
     expand=True
 )

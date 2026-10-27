@@ -98,7 +98,7 @@ ttk.Label(
 ttk.Entry(
     project_details_frame, 
     textvariable=project_date_var
-).grid(row=1, column=1, sticky="ew", pady =8)
+).grid(row=1, column=3, sticky="ew", pady =8)
 
 ttk.Label(
     project_details_frame,
@@ -131,7 +131,7 @@ table_headers = [
     "Cas No.",
     "Material Type",
     "Strength",
-    "Material Weight",
+    "Molecular Weight",
     "Density",
     "Yield (%)",
     "Equivalent",
@@ -158,6 +158,30 @@ recipe_sheet = Sheet(
 
 recipe_sheet.headers(table_headers)
 
+# row type dropdown
+
+recipe_sheet.dropdown(
+    "A",
+    values=["", "Material", "Stage"],
+    state="readonly",
+    validate_input=True
+)
+
+# material type dropdown
+
+recipe_sheet.dropdown(
+    "D",
+    values=[
+        "",
+        "REAGENT",
+        "SOLVENT",
+        "MOLARITY SOLUTION",
+        "W/W"
+    ],
+    state="readonly",
+    validate_input=True
+)
+
 recipe_sheet.enable_bindings(
     "single_select",
     "drag_select",
@@ -175,6 +199,56 @@ recipe_sheet.enable_bindings(
     "undo",
     "edit_cell" 
 )
+
+#calculated coloumns
+
+calculated_columns = ["J", "L", "N", "O"]
+
+for column_letter in calculated_columns:
+    #read only
+
+    recipe_sheet.named_span(
+        recipe_sheet.span(
+            column_letter,
+            name=f"{column_letter.lower()}_readonly",
+            type_="readonly"
+        )
+    )
+
+# give the column a subtle background colour
+
+recipe_sheet.named_span(
+    recipe_sheet.span(
+        column_letter,
+        name=f"{column_letter.lower()}_calculated_colour",
+        type_="highlight",
+        bg="#EEF2F7",
+        fg="#344054"
+    )
+)
+
+# table column widths
+
+recipe_sheet.column_width(0, 88)  
+recipe_sheet.column_width(1, 155) 
+recipe_sheet.column_width(2, 85) 
+recipe_sheet.column_width(3, 130) 
+recipe_sheet.column_width(4, 75) 
+recipe_sheet.column_width(5, 115) 
+recipe_sheet.column_width(6, 70) 
+recipe_sheet.column_width(7, 75) 
+recipe_sheet.column_width(8, 80) 
+recipe_sheet.column_width(9, 115) 
+recipe_sheet.column_width(10, 80) 
+recipe_sheet.column_width(11, 115) 
+recipe_sheet.column_width(12, 115) 
+recipe_sheet.column_width(13, 105) 
+recipe_sheet.column_width(14, 65)  
+
+#table row and header height
+recipe_sheet.default_header_height(42)
+
+recipe_sheet.default_row_height(28)
 
 recipe_sheet.pack(
     fill="both",

@@ -2,6 +2,7 @@ import tkinter as tk
 from tkinter import ttk
 from tksheet import Sheet
 from tkinter import messagebox
+import math
 from math_engine import RMCProject, RMCRow, calculate_rmc
 
 root = tk.Tk()
@@ -147,7 +148,7 @@ table_headers = [
 
 empty_rows = [
     [""] * len(table_headers)
-    for _ in range(8)
+    for _ in range(16)
 ]
 # editable table
 
@@ -254,65 +255,396 @@ recipe_sheet.default_row_height(28)
 
 # read project and recipe inputs
 
-def test_read_inputs():
-    # Read the project details
+def read_optional_float(value, field_name, row_number=None):
 
-    project_name = project_name_var.get().strip()
-    customer = customer_var.get().strip()
-    prepared_by = prepared_by_var.get().strip()
-    project_date = project_date_var.get().strip()
-    target_qty = target_qty_var.get().strip()
+    # Treat an empty cell as a missing value
 
-    # Display project details in the terminal
+    text_value = "" if value is None else str(value).strip()
+    
+    if text_value =="":
+       return None
 
-    print("\n ---Project Details ---")
-    print(f"Project Name: {project_name}")
-    print(f"Customer: {customer}")
-    print(f"Perpared By: {prepared_by}")
-    print(f"Project Date: {project_date}")
-    print(f"Target Batch Quantity (kg): {target_qty}")
+    # text to a no converter
+    try:
+        number = float(text_value)
 
-    # real all the recipe table cells
+    except ValueError:
+        if row_number is None:
+            raise ValueError(f"{field_name} must be a number.")
+        raise ValueError(
+            f"Row {row_number}: {field_name} must be a number" )
+
+    #reject invalid no values
+
+    if not math.isfinite(number):
+        if row_number is None:
+            raise ValueError(
+                f"{field_name} must be a finite number."
+            )
+        raise ValueError(
+            f"Row {row_number}: {field_name} must be a finie number"
+        )
+    return number    
+
+# bulid the RMC project
+
+def bulid_project_from_inputs():
+
+    #step 1: Read the project details
+
+    target_qty = read_optional_float(
+        target_qty_var.get(),
+        "Target Batch Quantity"
+    )
+
+    if target_qty is None or target_qty <=0:
+        raise ValueError(
+            "Target Batch Quantity must be > zero."
+        )
+
+    project = RMCProject(
+        project_name=project_name_var.get().strip(),
+        customer=customer_var.get().strip(),
+        prepared_by=prepared_by_var.get().strip(),
+        date=project_date_var.get().strip(),
+        target_qty_kg=target_qty,
+        rows=[]
+    )
+
+    # step 2: read the recipe table
 
     table_data = recipe_sheet.data
 
-    print("\n-- Recipe Table Data ---")
+    # user input not results.
 
-    populated_rows = 0
+    input_columns = [
+        0, 1, 2, 3, 4, 5, 6, 7 ,8, 10, 12
+    ]
 
-    for row_number, row_data in enumerate(table_data, start=1):
-        # ignore rows where every cell empty
+    source_row_indexes =[]
 
-        has_data = any(
-            value is not None and str(value).strip()
-            for value in row_data
+    allowed_material_types = {
+        "REAGENT",
+        "SOLVENT",
+        "MOLARITY SOLUTION",
+        "W/W"
+    }
+    for sheet_row_index, cells in enumerate(table_data):
+        #empty row skip
+
+        has_input = any(
+            cells[column] is not None
+            and str(cells[column]).strip() !=""
+            for column in input_columns
         )
 
-        if has_data:
-            populated_rows +=1
-            print(f"Row {row_number}: {row_data}")
+        if not has_input:
+            continue
 
-    if populated_rows == 0:
-        print("No recipe rows have been entered")
+        row_number = sheet_row_index + 1
 
-    #confirm input are read
+        # reading row type and chemical name
+
+        row_type = str(cells[0] or "").strip().upper()
+        chemical_name = str(cells[1] or "").strip()
+
+        if row_type not in {"MATERIAL", "STAGE"}:
+            raise ValueError(
+                f"Row{row_number}:"
+                "Please select Material or Stage."
+            )
+
+        if not chemical_name:
+            raise ValueError(
+                f"Row {row_number}: Chemcial Name is required."
+
+            )
+        is_stage = row_type == "STAGE"
+
+        # Read material type
+
+        material_type = str(cells[3] or "").strip().upper()
+
+        if material_type == "":
+            material_type = None
+
+        # convert the numerical input field
+
+        strength = read_optional_float(
+            cells[4], "Strength", row_number
+        ) 
+        molecular_weight = read_optional_float(
+            cells[5], "Molecular Weight", row_number
+        ) 
+        density = read_optional_float(
+            cells[6], "Density", row_number
+        ) 
+        yield_percentage = read_optional_float(
+            cells[7], "Yield(%)", row_number
+        ) 
+        equivalent = read_optional_float(
+            cells[8], "Equivalent", row_number
+        ) 
+        recovery = read_optional_float(
+            cells[10], "Recovery (%)", row_number
+        ) 
+        unit_cost = read_optional_float(
+            cells[12], "Unit Cost (Rs/Kg)", row_number
+        )
+
+        # Input check for each row type
+
+        if is_stage:
+            if (
+                molecular_weight is None
+                or molecular_weight <=0
+            ):
+                raise ValueError(
+                    f"Row {row_number}: Stage Molecular Weight"
+                    "must be greater than zero."
+                )
+            if (
+                yield_percentage is None
+                or yield_percentage <=0
+                or yield_percentage >100
+            ):
+                raise ValueError(
+                    f"Row {row_number}: Stage Yield must be"
+                    "greater then zero and no more then 100%"
+                )
+
+            # if material type is absent
+
+            material_type = None
+        else:
+            if material_type not in allowed_material_types:
+                raise ValueError(
+                    f"Row { row_number}: Please select a valid"
+                    "Material Type."
+                )
+
+            if equivalent is None:
+                raise ValueError(
+                    f"Row {row_number}: Equivalent is required."
+                )
+
+            #blank strength box dealut 100%
+
+            if material_type != "MOLARITY SOLUTION":
+                if strength is None or strength == 0:
+                    strength = 100.0
+
+                elif strength < 0:
+                    raise ValueError(
+                        f"Row {row_number}: Strength cannot be negative."
+                    )
+
+            # Regaent mwt must
+
+            if material_type == "REAGENT":
+
+                if(
+                    molecular_weight is None
+                    or molecular_weight <=0
+                ):
+                    raise ValueError(
+                        f"Row{row_number}: Reagent Molecular"
+                        "Weight must be greater then 0"
+                    )
+
+            # desnity default =1 for blank.
+
+            if material_type == "SOLVENT":
+                if density is None or density == 0:
+                    density = 1.0
+
+            #Molarity solution str and density is must
+
+            if material_type == "MOLARITY SOLUTION":
+
+                if strength is None or strength <=0:
+                    raise ValueError(
+                        f"Row{row_number}: Molarity Solution"
+                        "Strength msut be >= 0"
+                    )
+                if density is None or density <=0:
+                    raise ValueError(
+                        f"Row{row_number}: Molarity Solution"
+                        "Density msut be >= 0"
+                    )
+
+        # linking
+
+        recipe_row = RMCRow(
+            chemical_name=chemical_name,
+            is_stage=is_stage,
+            cas_no=str(cells[2] or "").strip(),
+            material_type=material_type,
+            strength=strength,
+            molecular_weight=molecular_weight,
+            density=density,
+            yield_percentage=yield_percentage,
+            equivalent=equivalent,
+            recovery_percentage=(
+                0.0 if recovery is None else recovery
+            ),
+            unit_cost_per_kg=unit_cost
+
+        )
+
+        project.rows.append(recipe_row)
+        source_row_indexes.append(sheet_row_index)
+        
+    # rechecking overall process
+
+    if not project.rows:
+        raise ValueError(
+        "Please enter at least 1 recipe row"
+        )
+
+    stage_indexes = [
+        index
+        for index, row in enumerate(project.rows)
+        if row.is_stage
+    ]
+
+    if not stage_indexes:
+        raise ValueError(
+            "Atleast one process stage is required."
+        )
+
+    # last row must be final process stage
+
+    if not project.rows[-1].is_stage:
+        raise ValueError(
+                "The final non-empty recipe row must be a Stage"
+        )
+
+    # KSM is must
+
+    first_stage_index = stage_indexes[0]
+
+    starting_material = [
+        row
+        for row in project.rows[:first_stage_index]
+        if not row.is_stage
+    ]
+
+    if  not starting_material:
+        raise ValueError(
+            "Add a starting material before the first process stage."
+        )
+    starting_material = starting_material[0]
+
+    if(
+        starting_material.molecular_weight is None
+        or starting_material.molecular_weight <=0
+    ):
+        raise ValueError(
+            "The starting material before the first stage "
+            "must have a Molecular Weight > 0."
+        )
+
+    return project, source_row_indexes
+# connecting the math_engine
+
+def display_number(value, decimal_places=4):
+
+    if value is None:
+        return ""
+
+    return f"{value:.{decimal_places}f}"
+
+def calculate_and_display_rmc():
+    # clean wipe
+
+    output_coloumns = [9, 11, 13 , 14]
+
+    current_data = recipe_sheet.data
+
+    for sheet_row_index in range(len(current_data)):
+
+        for column_index in output_coloumns:
+            recipe_sheet.set_cell_data(
+                sheet_row_index,
+                column_index,
+                "",
+                redraw=False
+            )
+
+    # Build and run
+
+    try:
+        project, source_row_indexes = bulid_project_from_inputs()
+        calculate_rmc(project)
+
+    except (ValueError, TypeError, ZeroDivisionError, OverflowError) as error:
+        messagebox.showerror(
+            "RMC Calculation Error",
+            str(error)
+        )
+
+        return
+
+    # punch in result in table
+
+    for sheet_row_index, row in zip(
+        source_row_indexes,
+        project.rows
+    ):
+        recipe_sheet.set_cell_data(
+            sheet_row_index,
+            9,
+            display_number(row.qty_required_kg),
+            redraw=False
+        )
+        recipe_sheet.set_cell_data(
+            sheet_row_index,
+            11,
+            display_number(row.qty_consumed_kg),
+            redraw=False
+        )
+        recipe_sheet.set_cell_data(
+            sheet_row_index,
+            13,
+            display_number(row.total_cost_rs),
+            redraw=False
+        )
+        recipe_sheet.set_cell_data(
+            sheet_row_index,
+            14,
+            display_number(row.cost_percentage_rs),
+            redraw=False
+        )
+    
+    # display the final result
+
+    final_cost = project.final_total_cost_rs
+    final_unit_cost = project.final_unit_cost_per_kg
+
+    if final_cost is None or final_unit_cost is None :
+
+        messagebox.showwarning(
+            "RMC Result",
+            "The Calcultion finsished, but final cost result"
+            "were not available"
+        )
+
+        return
 
     messagebox.showinfo(
-        "Input Read Test",
-        f"Project details and recipe table were read. \n\n"
-        f"Non-empty recipe rows: {populated_rows}\n\n"
-        f"Check the terminal to see the capture value"
+        "RMC Calcualtion Complete",
+        f"Final batch cost: Rs {final_cost:,.2f}\n"
+        f"Final unit cost: Rs {final_unit_cost:,.4f}/kg"
     )
 
-# TEST BUTTON
-
-test_button = ttk.Button(
+caluclate_button = ttk.Button(
     recipe_frame,
-    text="Test Read Inputs",
-    command=test_read_inputs
+    text = "Calculate RMC",
+    command= calculate_and_display_rmc
 )
 
-test_button.pack(
+caluclate_button.pack(
     anchor="e",
     pady=(0, 6)
 )

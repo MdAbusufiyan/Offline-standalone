@@ -129,10 +129,9 @@ recipe_frame.pack(
 
 # empty table rows creation
 table_headers = [
-    "Row Type",
     "Chemical Name",
     "Cas No.",
-    "Material Type",
+    "Type",
     "Strength",
     "Molecular Weight",
     "Density",
@@ -162,24 +161,25 @@ recipe_sheet = Sheet(
 recipe_sheet.headers(table_headers)
 
 # row type dropdown
-
-recipe_sheet.dropdown(
-    "A",
-    values=["", "Material", "Stage"],
-    state="readonly",
-    validate_input=True
-)
+# Discard please ignore
+# recipe_sheet.dropdown(
+#     "A",
+#     values=["", "Material", "Stage"],
+#     state="readonly",
+#     validate_input=True
+# )
 
 # material type dropdown
 
 recipe_sheet.dropdown(
-    "D",
+    "C",
     values=[
         "",
         "REAGENT",
         "SOLVENT",
         "MOLARITY SOLUTION",
-        "W/W"
+        "W/W",
+        "STAGE"
     ],
     state="readonly",
     validate_input=True
@@ -205,7 +205,7 @@ recipe_sheet.enable_bindings(
 
 #calculated coloumns
 
-calculated_columns = ["J", "L", "N", "O"]
+calculated_columns = ["I", "K", "M", "N"]
 
 for column_letter in calculated_columns:
     #read only
@@ -232,21 +232,20 @@ for column_letter in calculated_columns:
 
 # table column widths
 
-recipe_sheet.column_width(0, 88)  
-recipe_sheet.column_width(1, 155) 
-recipe_sheet.column_width(2, 85) 
-recipe_sheet.column_width(3, 130) 
-recipe_sheet.column_width(4, 75) 
-recipe_sheet.column_width(5, 115) 
-recipe_sheet.column_width(6, 70) 
-recipe_sheet.column_width(7, 75) 
-recipe_sheet.column_width(8, 80) 
-recipe_sheet.column_width(9, 115) 
-recipe_sheet.column_width(10, 80) 
+recipe_sheet.column_width(0, 155) 
+recipe_sheet.column_width(1, 85) 
+recipe_sheet.column_width(2, 130) 
+recipe_sheet.column_width(3, 75) 
+recipe_sheet.column_width(4, 115) 
+recipe_sheet.column_width(5, 70) 
+recipe_sheet.column_width(6, 75) 
+recipe_sheet.column_width(7, 80) 
+recipe_sheet.column_width(8, 115) 
+recipe_sheet.column_width(9, 80) 
+recipe_sheet.column_width(10, 115) 
 recipe_sheet.column_width(11, 115) 
-recipe_sheet.column_width(12, 115) 
-recipe_sheet.column_width(13, 105) 
-recipe_sheet.column_width(14, 65)  
+recipe_sheet.column_width(12, 105) 
+recipe_sheet.column_width(13, 65)  
 
 #table row and header height
 recipe_sheet.default_header_height(42)
@@ -318,7 +317,7 @@ def bulid_project_from_inputs():
     # user input not results.
 
     input_columns = [
-        0, 1, 2, 3, 4, 5, 6, 7 ,8, 10, 12
+        0, 1, 2, 3, 4, 5, 6, 7 , 9, 11
     ]
 
     source_row_indexes =[]
@@ -345,51 +344,54 @@ def bulid_project_from_inputs():
 
         # reading row type and chemical name
 
-        row_type = str(cells[0] or "").strip().upper()
-        chemical_name = str(cells[1] or "").strip()
+        # Discard please ignore
+        # row_type = str(cells[0] or "").strip().upper()
 
-        if row_type not in {"MATERIAL", "STAGE"}:
-            raise ValueError(
-                f"Row{row_number}:"
-                "Please select Material or Stage."
-            )
-
+        # if row_type not in {"MATERIAL", "STAGE"}:
+        #     raise ValueError(
+        #         f"Row{row_number}:"
+        #         "Please select Material or Stage."
+        #     )
+        chemical_name = str(cells[0] or "").strip()
         if not chemical_name:
             raise ValueError(
                 f"Row {row_number}: Chemcial Name is required."
 
             )
-        is_stage = row_type == "STAGE"
+        # is_stage = row_type == "STAGE"
 
         # Read material type
 
-        material_type = str(cells[3] or "").strip().upper()
+        material_type = str(cells[2] or "").strip().upper()
 
-        if material_type == "":
+        is_stage = material_type == "STAGE"
+
+
+        if is_stage:
             material_type = None
 
         # convert the numerical input field
 
         strength = read_optional_float(
-            cells[4], "Strength", row_number
+            cells[3], "Strength", row_number
         ) 
         molecular_weight = read_optional_float(
-            cells[5], "Molecular Weight", row_number
+            cells[4], "Molecular Weight", row_number
         ) 
         density = read_optional_float(
-            cells[6], "Density", row_number
+            cells[5], "Density", row_number
         ) 
         yield_percentage = read_optional_float(
-            cells[7], "Yield(%)", row_number
+            cells[6], "Yield(%)", row_number
         ) 
         equivalent = read_optional_float(
-            cells[8], "Equivalent", row_number
+            cells[7], "Equivalent", row_number
         ) 
         recovery = read_optional_float(
-            cells[10], "Recovery (%)", row_number
+            cells[9], "Recovery (%)", row_number
         ) 
         unit_cost = read_optional_float(
-            cells[12], "Unit Cost (Rs/Kg)", row_number
+            cells[11], "Unit Cost (Rs/Kg)", row_number
         )
 
         # Input check for each row type
@@ -478,7 +480,7 @@ def bulid_project_from_inputs():
         recipe_row = RMCRow(
             chemical_name=chemical_name,
             is_stage=is_stage,
-            cas_no=str(cells[2] or "").strip(),
+            cas_no=str(cells[1] or "").strip(),
             material_type=material_type,
             strength=strength,
             molecular_weight=molecular_weight,
@@ -558,7 +560,7 @@ def display_number(value, decimal_places=4):
 def calculate_and_display_rmc():
     # clean wipe
 
-    output_coloumns = [9, 11, 13 , 14]
+    output_coloumns = [8, 10, 12 , 13]
 
     current_data = recipe_sheet.data
 
@@ -594,25 +596,25 @@ def calculate_and_display_rmc():
     ):
         recipe_sheet.set_cell_data(
             sheet_row_index,
-            9,
+            8,
             display_number(row.qty_required_kg),
             redraw=False
         )
         recipe_sheet.set_cell_data(
             sheet_row_index,
-            11,
+            10,
             display_number(row.qty_consumed_kg),
             redraw=False
         )
         recipe_sheet.set_cell_data(
             sheet_row_index,
-            13,
+            12,
             display_number(row.total_cost_rs),
             redraw=False
         )
         recipe_sheet.set_cell_data(
             sheet_row_index,
-            14,
+            13,
             display_number(row.cost_percentage_rs),
             redraw=False
         )

@@ -300,6 +300,17 @@ def calculate_costs(project: RMCProject) -> None:
             row.total_cost_rs = (
                 running_stage_cost + block_material_cost
             )
+
+            if(
+                row.qty_required_kg is not None
+                and row.qty_required_kg >0
+            ):
+                row.unit_cost_per_kg = (
+                    row.total_cost_rs / row.qty_required_kg
+            )
+            else:
+                row.unit_cost_per_kg
+                
             running_stage_cost = row.total_cost_rs
             block_material_cost = 0.0
         else:

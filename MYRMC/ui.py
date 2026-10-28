@@ -169,6 +169,21 @@ recipe_sheet.headers(table_headers)
 #     validate_input=True
 # )
 
+def update_unit_cost_readonly(event):
+    row_index, column_index= event.loc
+
+    if column_index !=2:
+        return
+    
+    is_stage = str(event.value or "").strip().upper() == "STAGE"
+
+    recipe_sheet.span(
+        r1=row_index,
+        c1=11,
+        r2=row_index,
+        c2=11
+    ).readonly(is_stage)
+
 # material type dropdown
 
 recipe_sheet.dropdown(
@@ -182,7 +197,13 @@ recipe_sheet.dropdown(
         "STAGE"
     ],
     state="readonly",
-    validate_input=True
+    validate_input=True,
+    # selection_function=update_unit_cost_readonly
+)
+
+recipe_sheet.extra_bindings(
+    "end_edit_cell",
+    update_unit_cost_readonly
 )
 
 recipe_sheet.enable_bindings(
@@ -231,7 +252,6 @@ for column_letter in calculated_columns:
     )
 
 # table column widths
-
 recipe_sheet.column_width(0, 155) 
 recipe_sheet.column_width(1, 85) 
 recipe_sheet.column_width(2, 130) 
@@ -618,7 +638,13 @@ def calculate_and_display_rmc():
             display_number(row.cost_percentage_rs),
             redraw=False
         )
-    
+        if row.is_stage:
+            recipe_sheet.set_cell_data(
+                sheet_row_index,
+                11,
+                display_number(row.unit_cost_per_kg),
+                redraw=False
+            )
     # display the final result
 
     final_cost = project.final_total_cost_rs

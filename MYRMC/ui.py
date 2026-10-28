@@ -177,13 +177,15 @@ def update_unit_cost_readonly(event):
     
     is_stage = str(event.value or "").strip().upper() == "STAGE"
 
-    recipe_sheet.span(
-        r1=row_index,
-        c1=11,
-        r2=row_index,
-        c2=11
-    ).readonly(is_stage)
+    # recipe_sheet.span(row_index, 11).readonly(is_stage)
+    unit_cost_cell = recipe_sheet.span(row_index, 11)
+    unit_cost_cell.readonly(is_stage)
 
+    if is_stage:
+        unit_cost_cell.highlight(bg="#EEF2F7", fg="#344054")
+    else:
+        unit_cost_cell.dehighlight()
+        
 # material type dropdown
 
 recipe_sheet.dropdown(
@@ -303,7 +305,22 @@ def read_optional_float(value, field_name, row_number=None):
         raise ValueError(
             f"Row {row_number}: {field_name} must be a finie number"
         )
-    return number    
+    return number  
+
+def validate_numeric_input(event):
+    if event.loc[1] not in {3, 4, 5, 6, 7, 9, 11}:
+        return event.value
+
+    value = "" if event.value is None else str(event.value).strip()
+
+    if not value:
+        return ""
+    try:
+        return read_optional_float(value, "Value")
+    except ValueError:
+        return None
+  
+recipe_sheet.edit_validation(validate_numeric_input)
 
 # bulid the RMC project
 

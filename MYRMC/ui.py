@@ -2,8 +2,10 @@ import tkinter as tk
 from tkinter import ttk
 from tksheet import Sheet
 from tkinter import messagebox
+from tkinter import filedialog
 import math
 from math_engine import RMCProject, RMCRow, calculate_rmc
+from spreadsheet_io import (TABLE_HEADERS , export_excel_template, import_excel_template)
 
 root = tk.Tk()
 root.title("RMC Calculator")
@@ -128,22 +130,7 @@ recipe_frame.pack(
 )
 
 # empty table rows creation
-table_headers = [
-    "Chemical Name",
-    "Cas No.",
-    "Type",
-    "Strength",
-    "Molecular Weight",
-    "Density",
-    "Yield (%)",
-    "Equivalent",
-    "Qty Required (kg)",
-    "Recovery (%)",
-    "Qty Consumed (kg)",
-    "Unit Cost (Rs/kg)",
-    "Total Cost (Rs)",
-    "Cost (%)"
-]
+table_headers = TABLE_HEADERS
 
 empty_rows = [
     [""] * len(table_headers)
@@ -185,7 +172,7 @@ def update_unit_cost_readonly(event):
         unit_cost_cell.highlight(bg="#EEF2F7", fg="#344054")
     else:
         unit_cost_cell.dehighlight()
-        
+
 # material type dropdown
 
 recipe_sheet.dropdown(
@@ -683,13 +670,112 @@ def calculate_and_display_rmc():
         f"Final unit cost: Rs {final_unit_cost:,.4f}/kg"
     )
 
+def save_excel_template():
+    file_path = filedialog.asksaveasfilename(
+        defaultextension=".xlsx",
+        initialfile="RMC_Template.xlsx",
+        filetypes=[("Excel Workbook", "*.xlsx")]
+    )
+
+    if file_path:
+        export_excel_template(file_path)
+
 caluclate_button = ttk.Button(
     recipe_frame,
     text = "Calculate RMC",
     command= calculate_and_display_rmc
 )
 
+def load_excel_template():
+    file_path = filedialog.askopenfilename(
+        title="Import RMC Excel Template",
+        filetypes=[(" Excel Workbook", "*.xlsx")]
+    )
+
+    if not file_path:
+        return
+
+    try:
+        project_details, recipe_rowa = import_excel_template(file_path)
+
+        project_name_var.set(
+            str(project_details.get("Project Name") or "")
+        )
+
+        customer_var.set(
+            str(project_details.get("Customer") or "")
+        )
+        
+        prepared_by_var.set(
+            str(project_details.get("Prepared By") or "")
+        )
+        project_date_var.set(
+            str(project_details.get("Project Date") or "")
+        )
+
+        target_qty = project_details.get("Target Batch Quantity (kg)")
+        target_qty_var.set(
+            "" if target_qty_var is None else str(target_qty)
+        )
+
+        table_data = list(recipe_rows)
+
+        while len(table_data) < 16:
+            table_data.append([""] * len(TABLE_HEADERS))
+
+        recipe_sheet.set_sheet_data(
+            table_data,
+            reset_col_positions=False,
+            reset_row_positions=False
+        )
+
+        for row_index, cells in enumerate(table_data):
+            is_stage = (
+                str(cells[2] or "").strip().upper() == "STAGE"
+            )
+
+            unit_cost_cell = recipe_sheet.spam(row_index, 11)
+            unit_cost_cell.readonly(is_stage)
+
+            if is_stage:
+                unit_cost_cell.highlight(
+                    bg="#EEF2F7",
+                    fg="#344054"
+                )
+            else:
+                unit_cost_cell.dehighlight()
+
+    except Exception as error:
+        messagebox.showerror(
+            "Excel Import Error",
+            str(error)
+        )
+            
+
+
 caluclate_button.pack(
+    anchor="e",
+    pady=(0, 6)
+)
+
+temolate_button = ttk.Button(
+    recipe_frame,
+    text="Export Excel Template",
+    command=save_excel_template   
+)
+
+temolate_button.pack(
+    anchor="e",
+    pady=(0, 6)
+)
+
+import_button = ttk.Button(
+    recipe_frame,
+    text="Import Excel Template",
+    command=load_excel_template
+)
+
+import_button.pack(
     anchor="e",
     pady=(0, 6)
 )

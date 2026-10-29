@@ -790,7 +790,7 @@ button_frame.pack(side="top" , anchor="nw", fill="x")
 caluclate_button = create_button(button_frame, "Calculate RMC", calculate_and_display_rmc)
 report_button = create_button(button_frame, "Export Excel Report", save_excel_report)
 template_button = create_button(button_frame, "Export Excel Template", save_excel_template)
-import_button = create_button(button_frame, "Import Excel Template",import_excel_template)
+import_button = create_button(button_frame, "Import Excel Template", load_excel_template)
 
 
 recipe_sheet.pack( 

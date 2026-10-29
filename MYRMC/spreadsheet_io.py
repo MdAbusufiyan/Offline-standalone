@@ -45,6 +45,30 @@ def export_excel_template(file_path):
 
     workbook.save(file_path)
 
+def export_excel_report(file_path, project_details, recipe_rows):
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "RMC Report"
+
+    for row,(label, value) in enumerate(project_details.items(), start=1):
+        sheet.cell(row=row, column=1, value=label)
+        sheet.cell(row=row, column=2, value=value)
+
+    for column, header in enumerate(TABLE_HEADERS, start=1):
+        sheet.cell(row=7, column=column, value=header)
+
+    output_row = 8
+
+    for recipe_row in recipe_rows:
+        if not any(recipe_rows):
+            continue
+
+        for column, value in enumerate(recipe_row, start=1):
+            sheet.cell(row=output_row, column=column, value=value)
+
+        output_row += 1
+    workbook.save(file_path)
+
 def import_excel_template(file_path):
     workbook = load_workbook(file_path, data_only=True)
     sheet = workbook.active

@@ -5,7 +5,7 @@ from tkinter import messagebox
 from tkinter import filedialog
 import math
 from math_engine import RMCProject, RMCRow, calculate_rmc
-from spreadsheet_io import (TABLE_HEADERS , export_excel_template, import_excel_template)
+from spreadsheet_io import (TABLE_HEADERS , export_excel_template, import_excel_template, export_excel_report)
 
 root = tk.Tk()
 root.title("RMC Calculator")
@@ -752,36 +752,48 @@ def load_excel_template():
         )
             
 
+def save_excel_report():
+    file_path  = filedialog.asksaveasfilename(
+        defaultextension=".xlsx",
+        initialfile="RMC_Report.xlsx",
+        filetypes=[("Excel Workbook", "*.xlsx")]
+    )
 
-caluclate_button.pack(
-    anchor="e",
-    pady=(0, 6)
-)
+    if file_path:
+        project_details = {
+            "Projet Name": project_name_var.get(),
+            "Customer": customer_var.get(),
+            "Prepared By": prepared_by_var.get(),
+            "Project Date": project_date_var.get(),
+            "Target Batch Quantity (kg)" : target_qty_var.get()
+        }
 
-temolate_button = ttk.Button(
-    recipe_frame,
-    text="Export Excel Template",
-    command=save_excel_template   
-)
+        export_excel_report(
+            file_path,
+            project_details,
+            recipe_sheet.data
+        )
+        
+# button section
+def create_button(parent, text, command):
+    button = ttk.Button(
+        parent,
+        text=text,
+        command=command
+    )
+    button.pack(side="right", padx=2, pady=2)
+    return button
 
-temolate_button.pack(
-    anchor="e",
-    pady=(0, 6)
-)
+button_frame = ttk.Frame(recipe_frame)
+button_frame.pack(side="top" , anchor="nw", fill="x")
 
-import_button = ttk.Button(
-    recipe_frame,
-    text="Import Excel Template",
-    command=load_excel_template
-)
+caluclate_button = create_button(button_frame, "Calculate RMC", calculate_and_display_rmc)
+report_button = create_button(button_frame, "Export Excel Report", save_excel_report)
+template_button = create_button(button_frame, "Export Excel Template", save_excel_template)
+import_button = create_button(button_frame, "Import Excel Template",import_excel_template)
 
-import_button.pack(
-    anchor="e",
-    pady=(0, 6)
-)
 
-recipe_sheet.pack(
-
+recipe_sheet.pack( 
     fill="both",
     expand=True
 )

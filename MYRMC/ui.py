@@ -177,7 +177,7 @@ def update_unit_cost_readonly(event=None, row_index=None, material_type=None):
     if is_final:
         qty_required_cell.dehighlight()
     else:
-        qty_required_cell.highlight(bg="#EEF2F7", fg="#344054")
+        qty_required_cell.highlight(bg="#E3ECFA" if is_stage else "#EEF2F7", fg="#344054")
 
     # qty_required_cell = recipe_sheet.span(row_index, 8)
     # qty_required_cell.readonly(not is_final)
@@ -201,14 +201,23 @@ def update_unit_cost_readonly(event=None, row_index=None, material_type=None):
         cell.readonly(disabled)
 
         if disabled:
-            cell.highlight(bg="#EEF2F7", fg="#344054")
+            cell.highlight(bg="#E3ECFA"if is_stage else "#EEF2F7", fg="#0A1D3D")
         else:
             cell.dehighlight()
 
     if is_stage:
-        unit_cost_cell.highlight(bg="#EEF2F7", fg="#344054")
+        unit_cost_cell.highlight(bg="#E3ECFA", fg="#0A1D3D")
+
+        recipe_sheet.highlight_rows(
+            rows=row_index,
+            bg="#E3ECFA",
+            fg="#0A1D3D"
+        )
     else:
         unit_cost_cell.dehighlight()
+        recipe_sheet.dehighlight_rows(rows=[row_index])
+    if is_final:
+        qty_required_cell.highlight(bg="#FFFFFF", fg="#0A1D3D")
 
 # material type dropdown
 

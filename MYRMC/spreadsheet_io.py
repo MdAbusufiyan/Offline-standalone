@@ -45,6 +45,10 @@ def export_excel_template(file_path):
 
     workbook.save(file_path)
 
+def get_excel_filename(project_name, default_name):
+    return f"{project_name.strip() or 'default_name'}.xlsx"
+
+
 def export_excel_report(file_path, project_details, recipe_rows):
     workbook = Workbook()
     sheet = workbook.active
@@ -103,7 +107,7 @@ def import_excel_template(file_path):
 
     recipe_rows = []
     input_columns = [0, 1, 2, 3, 4, 5, 6, 7, 9, 11]
-    output_columns = [8, 10, 12, 13]
+    output_columns = [10, 12, 13]
 
     for row in sheet.iter_rows(
         min_row=header_row + 1,
@@ -123,6 +127,9 @@ def import_excel_template(file_path):
 
         for column in output_columns:
             values[column] = ""
+
+        if str(values[2] or "").strip().upper() != "FINAL":
+            values[8] = ""
 
         recipe_rows.append(values)
 

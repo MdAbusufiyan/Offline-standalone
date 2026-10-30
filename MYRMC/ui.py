@@ -5,7 +5,7 @@ from tkinter import messagebox
 from tkinter import filedialog
 import math
 from math_engine import RMCProject, RMCRow, calculate_rmc
-from spreadsheet_io import (TABLE_HEADERS , export_excel_template, import_excel_template, export_excel_report)
+from spreadsheet_io import (TABLE_HEADERS , export_excel_template, import_excel_template, export_excel_report, get_excel_filename)
 
 root = tk.Tk()
 root.title("RMC Calculator")
@@ -446,6 +446,9 @@ def bulid_project_from_inputs():
         final_qty = read_optional_float(
             cells[8], "Qty Required (kg)", row_number
         ) if is_final else None
+
+        if is_final and final_qty is None:
+            raise ValueError("Please enter Final Qty Required(kg)")
     
         if is_stage:
             material_type = None
@@ -735,7 +738,7 @@ def calculate_and_display_rmc():
 def save_excel_template():
     file_path = filedialog.asksaveasfilename(
         defaultextension=".xlsx",
-        initialfile="RMC_Template.xlsx",
+        initialfile=get_excel_filename(project_name_var.get(), "RMC_Template"),
         filetypes=[("Excel Workbook", "*.xlsx")]
     )
 
@@ -808,7 +811,7 @@ def load_excel_template():
 def save_excel_report():
     file_path  = filedialog.asksaveasfilename(
         defaultextension=".xlsx",
-        initialfile="RMC_Report.xlsx",
+        initialfile=get_excel_filename(project_name_var.get(), "RMC_Report"),
         filetypes=[("Excel Workbook", "*.xlsx")]
     )
 
@@ -818,7 +821,7 @@ def save_excel_report():
             "Customer": customer_var.get(),
             "Prepared By": prepared_by_var.get(),
             "Project Date": project_date_var.get(),
-            "Target Batch Quantity (kg)" : target_qty_var.get()
+            # "Target Batch Quantity (kg)" : target_qty_var.get()
         }
 
         export_excel_report(
@@ -840,10 +843,11 @@ def create_button(parent, text, command):
 button_frame = ttk.Frame(recipe_frame)
 button_frame.pack(side="top" , anchor="nw", fill="x")
 
-caluclate_button = create_button(button_frame, "Calculate RMC", calculate_and_display_rmc)
+caluclate_button = create_button(main_frame, "Calculate RMC", calculate_and_display_rmc)
 report_button = create_button(button_frame, "Export Excel Report", save_excel_report)
 template_button = create_button(button_frame, "Export Excel Template", save_excel_template)
 import_button = create_button(button_frame, "Import Excel Template", load_excel_template)
+add_row_button = create_button(button_frame, "Add Row +", lambda:recipe_sheet.insert_row())
 
 
 recipe_sheet.pack( 

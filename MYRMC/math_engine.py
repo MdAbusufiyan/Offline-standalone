@@ -89,9 +89,9 @@ def calculate_molarity_qty(
 
 def calculate_ww_qty(
         base_qty: float,
-        equivalent: float,
+        strength: float,
 ) -> float:
-    return base_qty * equivalent
+    return base_qty * (strength/100)
 
 
 # SECTION 3: MATERIAL-TYPE SELECTOR
@@ -134,7 +134,7 @@ def calculate_material_qty(
     elif material_type == "W/W":
         return calculate_ww_qty(
             base_qty,
-            row.equivalent,
+            row.strength or 100.0,
         )
 
     else:

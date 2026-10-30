@@ -190,7 +190,7 @@ def update_unit_cost_readonly(event=None, row_index=None, material_type=None):
         "REAGENT": {3, 4, 7},
         "SOLVENT": {3, 5, 7},
         "MOLARITY SOLUTION": {3, 5, 7},
-        "W/W": {7},
+        "W/W": {3},
         "STAGE": {4, 6},
         "FINAL": {4, 6},
     }.get(material_type, {3, 4, 5, 6, 7})
@@ -218,7 +218,8 @@ def update_unit_cost_readonly(event=None, row_index=None, material_type=None):
         recipe_sheet.dehighlight_rows(rows=[row_index])
     if is_final:
         qty_required_cell.highlight(bg="#FFFFFF", fg="#0A1D3D")
-
+    if is_stage:
+        recipe_sheet.span(row_index, 6).highlight(bg="#FFFFFF", fg="#0A1D3D")
 # material type dropdown
 
 recipe_sheet.dropdown(

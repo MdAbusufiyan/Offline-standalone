@@ -696,7 +696,7 @@ def load_excel_template():
         return
 
     try:
-        project_details, recipe_rowa = import_excel_template(file_path)
+        project_details, recipe_rows = import_excel_template(file_path)
 
         project_name_var.set(
             str(project_details.get("Project Name") or "")
@@ -734,7 +734,7 @@ def load_excel_template():
                 str(cells[2] or "").strip().upper() == "STAGE"
             )
 
-            unit_cost_cell = recipe_sheet.spam(row_index, 11)
+            unit_cost_cell = recipe_sheet.span(row_index, 11)
             unit_cost_cell.readonly(is_stage)
 
             if is_stage:
@@ -761,7 +761,7 @@ def save_excel_report():
 
     if file_path:
         project_details = {
-            "Projet Name": project_name_var.get(),
+            "Project Name": project_name_var.get(),
             "Customer": customer_var.get(),
             "Prepared By": prepared_by_var.get(),
             "Project Date": project_date_var.get(),

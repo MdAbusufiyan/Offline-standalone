@@ -86,16 +86,13 @@ def import_excel_template(file_path):
     header_row = None
 
     for row in range(1, sheet.max_row + 1):
-        header_row = None
-
-    for row in range(1, sheet.max_row + 1):
-        headers = [
+        header = [
             sheet.cell(row=row, column=column).value
-            for column in range(1, len(TABLE_HEADERS) + 1)
+            for column in range(1, len(TABLE_HEADERS) +1)
         ]
 
-        if headers == TABLE_HEADERS:
-            headers_row = row
+        if header == TABLE_HEADERS:
+            header_row = row
             break
 
     if header_row is None:

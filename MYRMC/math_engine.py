@@ -158,7 +158,7 @@ def calculate_backward_stage_quantities(
     if not stages:
         return
 
-    stages[-1].qty_required_kg = project. target_qty_kg
+    # stages[-1].qty_required_kg = project. target_qty_kg
 
     # backwards logic
     for i in range(len(stages) - 1, 0, -1):
@@ -329,9 +329,11 @@ def calculate_costs(project: RMCProject) -> None:
     final_cost = final_stage.total_cost_rs or 0.0
     project.final_total_cost_rs = final_cost
 
-    if project.target_qty_kg > 0:
+    final_qty = final_stage.qty_required_kg
+
+    if final_qty is not None and final_qty > 0:
         project.final_unit_cost_per_kg = (
-            final_cost / project.target_qty_kg
+            final_cost / final_qty
         )
     else:
         project.final_unit_cost_per_kg = None

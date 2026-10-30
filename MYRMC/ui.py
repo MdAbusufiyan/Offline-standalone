@@ -54,7 +54,7 @@ project_name_var = tk.StringVar()
 customer_var = tk.StringVar()
 prepared_by_var = tk.StringVar()
 project_date_var = tk.StringVar()
-target_qty_var = tk.StringVar()
+# target_qty_var = tk.StringVar()
 
 # Layout
 
@@ -105,15 +105,15 @@ ttk.Entry(
     textvariable=project_date_var
 ).grid(row=1, column=3, sticky="ew", pady =8)
 
-ttk.Label(
-    project_details_frame,
-    text="Target Batch Quantity (kg)"
-).grid(row=2, column=0, sticky="w", padx=(0, 10), pady=8)
+# ttk.Label(
+#     project_details_frame,
+#     text="Target Batch Quantity (kg)"
+# ).grid(row=2, column=0, sticky="w", padx=(0, 10), pady=8)
 
-ttk.Entry(
-    project_details_frame, 
-    textvariable=target_qty_var
-).grid(row=2, column=1, sticky="ew", pady =8)
+# ttk.Entry(
+#     project_details_frame, 
+#     textvariable=target_qty_var
+# ).grid(row=2, column=1, sticky="ew", pady =8)
 
 # process recipe table
 
@@ -156,17 +156,48 @@ recipe_sheet.headers(table_headers)
 #     validate_input=True
 # )
 
-def update_unit_cost_readonly(event):
-    row_index, column_index= event.loc
+def update_unit_cost_readonly(event=None, row_index=None, material_type=None):
 
-    if column_index !=2:
-        return
+    if event is not None:
+        row_index, column_index= event.loc
+
+        if column_index !=2:
+            return
+
+        material_type = event.value
+
+    material_type = str(material_type or "").strip().upper()
     
-    is_stage = str(event.value or "").strip().upper() == "STAGE"
+    is_stage = material_type in {"STAGE" , "FINAL"}
+    is_final = material_type == "FINAL"
+
+    recipe_sheet.span(row_index, 8).readonly(not  is_final)
+
+    # qty_required_cell = recipe_sheet.span(row_index, 8)
+    # qty_required_cell.readonly(not is_final)
 
     # recipe_sheet.span(row_index, 11).readonly(is_stage)
     unit_cost_cell = recipe_sheet.span(row_index, 11)
     unit_cost_cell.readonly(is_stage)
+
+    editable_coloums = {
+        "REAGENT": {3, 4, 7},
+        "SOLVENT": {3, 5, 7},
+        "MOLARITY SOLUTION": {3, 5, 7},
+        "W/W": {7},
+        "STAGE": {4, 6},
+        "FINAL": {4, 6},
+    }.get(material_type, {3, 4, 5, 6, 7})
+
+    for column in (3, 4, 5, 6, 7):
+        cell =  recipe_sheet.span(row_index, column)
+        disabled = column not in editable_coloums
+        cell.readonly(disabled)
+
+        if disabled:
+            cell.highlight(bg="#EEF2F7", fg="#344054")
+        else:
+            cell.dehighlight()
 
     if is_stage:
         unit_cost_cell.highlight(bg="#EEF2F7", fg="#344054")
@@ -183,7 +214,8 @@ recipe_sheet.dropdown(
         "SOLVENT",
         "MOLARITY SOLUTION",
         "W/W",
-        "STAGE"
+        "STAGE",
+        "FINAL"
     ],
     state="readonly",
     validate_input=True,
@@ -215,7 +247,7 @@ recipe_sheet.enable_bindings(
 
 #calculated coloumns
 
-calculated_columns = ["I", "K", "M", "N"]
+calculated_columns = ["K", "M", "N"]
 
 for column_letter in calculated_columns:
     #read only
@@ -239,6 +271,9 @@ for column_letter in calculated_columns:
             fg="#344054"
         )
     )
+
+for row_index in range(len(empty_rows)):
+    recipe_sheet.span(row_index, 8).readonly(True)
 
 # table column widths
 recipe_sheet.column_width(0, 155) 
@@ -295,7 +330,7 @@ def read_optional_float(value, field_name, row_number=None):
     return number  
 
 def validate_numeric_input(event):
-    if event.loc[1] not in {3, 4, 5, 6, 7, 9, 11}:
+    if event.loc[1] not in {3, 4, 5, 6, 7, 8, 9, 11}:
         return event.value
 
     value = "" if event.value is None else str(event.value).strip()
@@ -314,23 +349,23 @@ recipe_sheet.edit_validation(validate_numeric_input)
 def bulid_project_from_inputs():
 
     #step 1: Read the project details
+    # updated qty req - discarded code please ignore :)
+    # target_qty = read_optional_float(
+    #     target_qty_var.get(),
+    #     "Target Batch Quantity"
+    # )
 
-    target_qty = read_optional_float(
-        target_qty_var.get(),
-        "Target Batch Quantity"
-    )
-
-    if target_qty is None or target_qty <=0:
-        raise ValueError(
-            "Target Batch Quantity must be > zero."
-        )
+    # if target_qty is None or target_qty <=0:
+    #     raise ValueError(
+    #         "Target Batch Quantity must be > zero."
+    #     )
 
     project = RMCProject(
         project_name=project_name_var.get().strip(),
         customer=customer_var.get().strip(),
         prepared_by=prepared_by_var.get().strip(),
         date=project_date_var.get().strip(),
-        target_qty_kg=target_qty,
+        # target_qty_kg=target_qty,
         rows=[]
     )
 
@@ -388,9 +423,13 @@ def bulid_project_from_inputs():
 
         material_type = str(cells[2] or "").strip().upper()
 
-        is_stage = material_type == "STAGE"
+        is_final = material_type == "FINAL"   
+        is_stage = material_type in {"STAGE" , "FINAL"}
 
-
+        final_qty = read_optional_float(
+            cells[8], "Qty Required (kg)", row_number
+        ) if is_final else None
+    
         if is_stage:
             material_type = None
 
@@ -504,6 +543,7 @@ def bulid_project_from_inputs():
         recipe_row = RMCRow(
             chemical_name=chemical_name,
             is_stage=is_stage,
+            qty_required_kg=final_qty,
             cas_no=str(cells[1] or "").strip(),
             material_type=material_type,
             strength=strength,
@@ -588,9 +628,13 @@ def calculate_and_display_rmc():
 
     current_data = recipe_sheet.data
 
-    for sheet_row_index in range(len(current_data)):
+    for sheet_row_index, cells in enumerate(current_data):
+        is_final = str(cells[2] or "").strip().upper() == "FINAL"
 
         for column_index in output_coloumns:
+                
+            if column_index == 8  and is_final:
+                continue
             recipe_sheet.set_cell_data(
                 sheet_row_index,
                 column_index,
@@ -649,6 +693,7 @@ def calculate_and_display_rmc():
                 display_number(row.unit_cost_per_kg),
                 redraw=False
             )
+        recipe_sheet.refresh()
     # display the final result
 
     final_cost = project.final_total_cost_rs
@@ -713,10 +758,10 @@ def load_excel_template():
             str(project_details.get("Project Date") or "")
         )
 
-        target_qty = project_details.get("Target Batch Quantity (kg)")
-        target_qty_var.set(
-            "" if target_qty_var is None else str(target_qty)
-        )
+        # target_qty = project_details.get("Target Batch Quantity (kg)")
+        # target_qty_var.set(
+        #     "" if target_qty_var is None else str(target_qty)
+        # )
 
         table_data = list(recipe_rows)
 
@@ -730,20 +775,11 @@ def load_excel_template():
         )
 
         for row_index, cells in enumerate(table_data):
-            is_stage = (
-                str(cells[2] or "").strip().upper() == "STAGE"
+            
+            update_unit_cost_readonly(
+                row_index=row_index,
+                material_type=cells[2]
             )
-
-            unit_cost_cell = recipe_sheet.span(row_index, 11)
-            unit_cost_cell.readonly(is_stage)
-
-            if is_stage:
-                unit_cost_cell.highlight(
-                    bg="#EEF2F7",
-                    fg="#344054"
-                )
-            else:
-                unit_cost_cell.dehighlight()
 
     except Exception as error:
         messagebox.showerror(

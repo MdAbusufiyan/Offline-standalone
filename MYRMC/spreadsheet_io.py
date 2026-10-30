@@ -32,7 +32,7 @@ def export_excel_template(file_path):
         "Customer",
         "Prepared By",
         "Project Date",
-        "Target Batch Quantity (kg)",
+        # "Target Batch Quantity (kg)",
     ]
 
     for row, field in enumerate(project_fields, start=1):

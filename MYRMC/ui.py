@@ -171,7 +171,13 @@ def update_unit_cost_readonly(event=None, row_index=None, material_type=None):
     is_stage = material_type in {"STAGE" , "FINAL"}
     is_final = material_type == "FINAL"
 
-    recipe_sheet.span(row_index, 8).readonly(not  is_final)
+    qty_required_cell = recipe_sheet.span(row_index, 8)
+    qty_required_cell.readonly(not is_final)
+
+    if is_final:
+        qty_required_cell.dehighlight()
+    else:
+        qty_required_cell.highlight(bg="#EEF2F7", fg="#344054")
 
     # qty_required_cell = recipe_sheet.span(row_index, 8)
     # qty_required_cell.readonly(not is_final)
@@ -273,7 +279,9 @@ for column_letter in calculated_columns:
     )
 
 for row_index in range(len(empty_rows)):
-    recipe_sheet.span(row_index, 8).readonly(True)
+    qty_required_cell = recipe_sheet.span(row_index,8)
+    qty_required_cell.readonly(True)
+    qty_required_cell.highlight(bg="#EEF2F7", fg="#344054")
 
 # table column widths
 recipe_sheet.column_width(0, 155) 

@@ -25,7 +25,7 @@ title_label.pack(anchor='w')
 
 subtitle_label = ttk.Label(
     main_frame,
-    text = "Scientific process Planning and Raw material costing"
+    text = "Scientific Process Planning and Raw Material osting"
 )
 
 subtitle_label.pack(anchor='w',pady=(4, 16))
@@ -132,10 +132,13 @@ recipe_frame.pack(
 # empty table rows creation
 table_headers = TABLE_HEADERS
 
-empty_rows = [
-    [""] * len(table_headers)
-    for _ in range(16)
-]
+def create_empty_rows():  
+    return[
+        [""] * len(table_headers)
+        for _ in range(16)
+    ]
+empty_rows = create_empty_rows()
+
 # editable table
 
 recipe_sheet = Sheet(
@@ -816,21 +819,62 @@ def save_excel_report():
         filetypes=[("Excel Workbook", "*.xlsx")]
     )
 
-    if file_path:
-        project_details = {
-            "Project Name": project_name_var.get(),
-            "Customer": customer_var.get(),
-            "Prepared By": prepared_by_var.get(),
-            "Project Date": project_date_var.get(),
-            # "Target Batch Quantity (kg)" : target_qty_var.get()
-        }
+    if not file_path:
+        return False
+    
+    project_details = {
+        "Project Name": project_name_var.get(),
+        "Customer": customer_var.get(),
+        "Prepared By": prepared_by_var.get(),
+        "Project Date": project_date_var.get(),
+        # "Target Batch Quantity (kg)" : target_qty_var.get()
+    }
 
-        export_excel_report(
-            file_path,
-            project_details,
-            recipe_sheet.data
-        )
-        
+    export_excel_report(
+        file_path,
+        project_details,
+        recipe_sheet.data
+    )
+
+    return True
+
+def reset_project():
+    for var in (project_name_var, customer_var, prepared_by_var, project_date_var):
+        var.set("")
+
+    recipe_sheet.set_sheet_data(
+        [[""] * len(TABLE_HEADERS) for _ in range(16)],
+        reset_col_positions=False,
+        reset_row_positions=False,
+    )
+
+    for i in range(16):
+        update_unit_cost_readonly(row_index=i, material_type="")
+
+def start_new_project():
+
+    has_data = any(
+        cell is not None and str(cell).strip()
+        for row in recipe_sheet.data
+        for cell in row
+    )
+
+    if not has_data:
+        reset_project()
+        return
+    
+    export_choice = messagebox.askyesno(
+        "New Project",
+        "Do you want to export the current project s"
+        "before starting a new project"
+    )
+
+    if export_choice:
+        if not save_excel_report():
+            return
+
+    reset_project()
+
 # button section
 def create_button(parent, text, command):
     button = ttk.Button(
@@ -845,11 +889,11 @@ button_frame = ttk.Frame(recipe_frame)
 button_frame.pack(side="top" , anchor="nw", fill="x")
 
 caluclate_button = create_button(main_frame, "Calculate RMC", calculate_and_display_rmc)
+new_project_button = create_button(button_frame, "New Project", start_new_project)
 report_button = create_button(button_frame, "Export Excel Report", save_excel_report)
 template_button = create_button(button_frame, "Export Excel Template", save_excel_template)
 import_button = create_button(button_frame, "Import Excel Template", load_excel_template)
 add_row_button = create_button(button_frame, "Add Row +", lambda:recipe_sheet.insert_row())
-
 
 recipe_sheet.pack( 
     fill="both",

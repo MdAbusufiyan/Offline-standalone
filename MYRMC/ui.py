@@ -512,7 +512,7 @@ def bulid_project_from_inputs():
                     "Material Type."
                 )
 
-            if equivalent is None:
+            if material_type != "W/W" and equivalent is None:
                 raise ValueError(
                     f"Row {row_number}: Equivalent is required."
                 )

@@ -25,7 +25,7 @@ title_label.pack(anchor='w')
 
 subtitle_label = ttk.Label(
     main_frame,
-    text = "Scientific Process Planning and Raw Material osting"
+    text = "Scientific Process Planning and Raw Material Costing"
 )
 
 subtitle_label.pack(anchor='w',pady=(4, 16))
@@ -228,7 +228,6 @@ def update_unit_cost_readonly(event=None, row_index=None, material_type=None):
 recipe_sheet.dropdown(
     "C",
     values=[
-        "",
         "REAGENT",
         "SOLVENT",
         "MOLARITY SOLUTION",
@@ -236,6 +235,7 @@ recipe_sheet.dropdown(
         "STAGE",
         "FINAL"
     ],
+    set_value="",
     state="readonly",
     validate_input=True,
     # selection_function=update_unit_cost_readonly

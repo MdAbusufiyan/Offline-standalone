@@ -46,7 +46,7 @@ def export_excel_template(file_path):
     workbook.save(file_path)
 
 def get_excel_filename(project_name, default_name):
-    return f"{project_name.strip() or 'default_name'}.xlsx"
+    return f"{project_name.strip() or default_name}.xlsx"
 
 
 def export_excel_report(file_path, project_details, recipe_rows):

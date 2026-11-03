@@ -25,12 +25,12 @@ def create_rmc_ui(parent):
 
     title_label.pack(anchor='w')
 
-    subtitle_label = ttk.Label(
-        main_frame,
-        text = "Scientific Process Planning and Raw Material Costing"
-    )
+    # subtitle_label = ttk.Label(
+    #     main_frame,
+    #     text = "Scientific Process Planning and Raw Material Costing"
+    # )
 
-    subtitle_label.pack(anchor='w',pady=(4, 16))
+    # subtitle_label.pack(anchor='w',pady=(4, 16))
 
     separator = ttk.Separator(
         main_frame,

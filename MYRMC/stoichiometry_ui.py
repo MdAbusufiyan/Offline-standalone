@@ -81,10 +81,10 @@ class StoichiometryUI(ttk.Frame):
         ttk.Label(
             main_frame, text="Stoichiometry Calculator", font=("Segoe UI", 20, "bold")
         ).pack(anchor="w")
-        ttk.Label(
-            main_frame,
-            text="Scientific Process Planning and Raw Material Costing",
-        ).pack(anchor="w", pady=(4, 16))
+        # ttk.Label(
+        #     main_frame,
+        #     text="Scientific Process Planning and Raw Material Costing",
+        # ).pack(anchor="w", pady=(4, 16))
         ttk.Separator(main_frame, orient="horizontal").pack(fill="x")
 
         self.create_project_details(main_frame)
@@ -171,6 +171,19 @@ class StoichiometryUI(ttk.Frame):
     def get_project_details(self):
         return {name: variable.get().strip() for name, variable in self.project_vars.items()}
 
+    def validate_project_details_for_export(self):
+        details = self.get_project_details()
+        missing = [name for name, value in details.items() if not value]
+        if missing:
+            messagebox.showerror(
+                "Project Details Required",
+                "Complete these Project Details before exporting:\n\n"
+                + "\n".join(missing),
+                parent=self,
+            )
+            return False
+        return True
+
     def has_project_data(self):
         return any(value for value in self.get_project_details().values()) or any(
             value is not None and str(value).strip()
@@ -180,7 +193,7 @@ class StoichiometryUI(ttk.Frame):
 
     def workbook_path(self, title, default_name):
         project_name = self.project_vars["Project Name"].get().strip()
-        initial_name = f"{project_name or default_name}.xlsx"
+        initial_name = spreadsheet_io.get_excel_filename(project_name, default_name)
         return filedialog.asksaveasfilename(
             title=title,
             defaultextension=".xlsx",
@@ -189,6 +202,8 @@ class StoichiometryUI(ttk.Frame):
         )
 
     def export_template(self):
+        if not self.validate_project_details_for_export():
+            return False
         path = self.workbook_path("Export Stoichiometry Template", "Stoichiometry_Template")
         if not path:
             return False
@@ -202,6 +217,8 @@ class StoichiometryUI(ttk.Frame):
             return False
 
     def export_report(self):
+        if not self.validate_project_details_for_export():
+            return False
         path = self.workbook_path("Export Stoichiometry Report", "Stoichiometry_Report")
         if not path:
             return False
@@ -407,22 +424,30 @@ class StoichiometryUI(ttk.Frame):
 
     def calculate_rows(self):
         sheet_data = self.stoich_sheet.data
-        selected = self.stoich_sheet.get_selected_rows(get_cells_as_rows=True)
-        rows = sorted(selected) if selected else range(len(sheet_data))
+        populated_rows = [
+            row_index
+            for row_index, row in enumerate(sheet_data)
+            if any(value is not None and str(value).strip() for value in row[:15])
+        ]
+        if not populated_rows:
+            messagebox.showinfo(
+                "Stoichiometry Calculator",
+                "Enter at least one calculation row before calculating.",
+                parent=self,
+            )
+            return
 
         # Clear previous results for the rows being recalculated so an error
         # cannot leave old values looking like a successful calculation.
-        for row_index in rows:
+        for row_index in populated_rows:
             row = sheet_data[row_index]
-            if not any(value is not None and str(value).strip() for value in row[:15]):
-                continue
-
             for column in self.OUTPUT_COLUMNS:
                 self.stoich_sheet.set_cell_data(row_index, column, "", redraw=False)
 
             try:
                 outputs = self.calculate_row(row, row_index)
             except (ValueError, TypeError, ZeroDivisionError, OverflowError) as error:
+                self.stoich_sheet.refresh()
                 messagebox.showerror(
                     "Stoichiometry Calculation Error",
                     str(error),

@@ -19,6 +19,21 @@ def calculate_moles(
         
     return mass_g/ molecular_weight
 
+def calculate_assay_corrected_mass(
+        mass_g: float,
+        assay_percent: float,
+) -> float:
+
+    if (
+        not isfinite(mass_g)
+        or not isfinite(assay_percent)
+        or mass_g <= 0
+        or not 0 < assay_percent <=100
+    ):
+        raise ValueError("Invalid mass or assay input.")
+
+    return mass_g * (assay_percent / 100)
+
 def calculate_stoichiometric_moles(
         base_moles: float,
         equivalent: float,

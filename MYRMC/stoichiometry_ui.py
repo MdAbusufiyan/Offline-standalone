@@ -1,20 +1,23 @@
 """Stoichiometry table UI. Calculations are provided by stoichiometry_engine."""
 
 import tkinter as tk
-from tkinter import messagebox, ttk
+from tkinter import filedialog, messagebox, ttk
 
 from tksheet import Sheet
 
 try:
     from . import stoichiometry_engine as engine
+    from . import spreadsheet_io
 except ImportError:
     import stoichiometry_engine as engine
+    import spreadsheet_io
 
 
-class StoichiometryWindow(tk.Tk):
+class StoichiometryUI(ttk.Frame):
 
     HEADERS = [
-        "Material Name",
+        "Chemical Name",
+        "CAS No.",
         "Calculation Type",
         "Base Qty (g)",
         "Base Moles (mol)",
@@ -47,24 +50,23 @@ class StoichiometryWindow(tk.Tk):
 
     # Input columns that apply to each calculation type.
     EDITABLE_COLUMNS = {
-        "MOLES": {8, 4},
-        "ASSAY CORRECTED MASS": {8, 7},
-        "STOICHIOMETRIC MOLES": {3, 6},
-        "REAGENT REQUIREMENT": {2, 4, 5, 6, 7},
-        "REAGENT MASS": {3, 5, 7},
-        "LIQUID VOLUME": {8, 9},
-        "PREPARED SOLVENT VOLUME": {2, 6, 7, 10, 11},
-        "MOLARITY VOLUME": {3, 12},
-        "NORMALITY VOLUME": {3, 12, 13},
+        "MOLES": {9, 5},
+        "ASSAY CORRECTED MASS": {9, 8},
+        "STOICHIOMETRIC MOLES": {4, 7},
+        "REAGENT REQUIREMENT": {3, 5, 6, 7, 8},
+        "REAGENT MASS": {4, 6, 8},
+        "LIQUID VOLUME": {9, 10},
+        "PREPARED SOLVENT VOLUME": {3, 7, 8, 11, 12},
+        "MOLARITY VOLUME": {4, 13},
+        "NORMALITY VOLUME": {4, 13, 14},
     }
 
-    OUTPUT_COLUMNS = {14, 15, 16}
+    OUTPUT_COLUMNS = {15, 16, 17}
 
-    def __init__(self):
-        super().__init__()
-        self.title("Stoichiometry Calculator")
-        self.geometry("1250x720")
-        self.minsize(1000, 600)
+    def __init__(self, parent):
+        super().__init__(parent, padding=18)
+        self.pack(fill="both", expand=True)
+        self.project_vars = {}
         self.create_main_layout()
 
     # -------------------------------------------------
@@ -84,11 +86,17 @@ class StoichiometryWindow(tk.Tk):
         ).pack(anchor="w", pady=(4, 16))
         ttk.Separator(main_frame, orient="horizontal").pack(fill="x")
 
+        self.create_project_details(main_frame)
+
         recipe_frame = ttk.LabelFrame(main_frame, text="Stoichiometry Table", padding=10)
         recipe_frame.pack(fill="both", expand=True, pady=(18, 0))
 
         button_frame = ttk.Frame(recipe_frame)
         button_frame.pack(side="top", anchor="nw", fill="x")
+        self.create_button(button_frame, "Export Excel Report", self.export_report)
+        self.create_button(button_frame, "Export Excel Template", self.export_template)
+        self.create_button(button_frame, "Import Excel", self.import_workbook)
+        self.create_button(button_frame, "New Project", self.start_new_project)
         self.create_button(button_frame, "Calculate Stoichiometry", self.calculate_rows)
         self.create_button(button_frame, "Delete Selected", self.delete_rows)
         self.create_button(button_frame, "Add Row +", self.add_row)
@@ -99,7 +107,7 @@ class StoichiometryWindow(tk.Tk):
         )
         self.stoich_sheet.headers(self.HEADERS)
         self.stoich_sheet.dropdown(
-            "B",
+            "C",
             values=self.CALCULATION_TYPES,
             set_value="",
             state="readonly",
@@ -114,7 +122,7 @@ class StoichiometryWindow(tk.Tk):
         )
 
         widths = [
-            150, 180, 110, 120, 125, 135, 90, 100, 95,
+            150, 115, 180, 110, 120, 125, 135, 90, 100, 95,
             115, 135, 145, 135, 95, 130, 125, 105,
         ]
         for column, width in enumerate(widths):
@@ -133,6 +141,137 @@ class StoichiometryWindow(tk.Tk):
             foreground="#475467",
         ).pack(anchor="w", pady=(7, 0))
 
+    def create_project_details(self, parent):
+        frame = ttk.LabelFrame(parent, text="Project Details", padding=12)
+        frame.pack(fill="x", pady=(18, 12))
+        frame.columnconfigure(1, weight=1)
+        frame.columnconfigure(3, weight=1)
+
+        fields = [
+            ("Project Name", 0, 0),
+            ("Customer", 0, 2),
+            ("Prepared By", 1, 0),
+            ("Project Date", 1, 2),
+        ]
+        for name, row, column in fields:
+            variable = tk.StringVar()
+            self.project_vars[name] = variable
+            ttk.Label(frame, text=f"{name}:").grid(
+                row=row, column=column, sticky="w", padx=(0, 10), pady=6
+            )
+            ttk.Entry(frame, textvariable=variable).grid(
+                row=row,
+                column=column + 1,
+                sticky="ew",
+                padx=(0, 22) if column == 0 else (0, 0),
+                pady=6,
+            )
+
+    # -------------------------------------------------
+    # SPREADSHEET WORKFLOW
+    # -------------------------------------------------
+
+    def get_project_details(self):
+        return {name: variable.get().strip() for name, variable in self.project_vars.items()}
+
+    def has_project_data(self):
+        return any(value for value in self.get_project_details().values()) or any(
+            value is not None and str(value).strip()
+            for row in self.stoich_sheet.data
+            for value in row
+        )
+
+    def workbook_path(self, title, default_name):
+        project_name = self.project_vars["Project Name"].get().strip()
+        initial_name = f"{project_name or default_name}.xlsx"
+        return filedialog.asksaveasfilename(
+            title=title,
+            defaultextension=".xlsx",
+            initialfile=initial_name,
+            filetypes=[("Excel Workbook", "*.xlsx")],
+        )
+
+    def export_template(self):
+        path = self.workbook_path("Export Stoichiometry Template", "Stoichiometry_Template")
+        if not path:
+            return False
+        try:
+            spreadsheet_io.export_stoichiometry_template(
+                path, self.get_project_details(), self.HEADERS
+            )
+            return True
+        except (OSError, ValueError, TypeError) as error:
+            messagebox.showerror("Excel Export Error", str(error), parent=self)
+            return False
+
+    def export_report(self):
+        path = self.workbook_path("Export Stoichiometry Report", "Stoichiometry_Report")
+        if not path:
+            return False
+        try:
+            spreadsheet_io.export_stoichiometry_report(
+                path,
+                self.get_project_details(),
+                self.HEADERS,
+                self.stoich_sheet.data,
+            )
+            return True
+        except (OSError, ValueError, TypeError) as error:
+            messagebox.showerror("Excel Export Error", str(error), parent=self)
+            return False
+
+    def import_workbook(self):
+        path = filedialog.askopenfilename(
+            title="Import Stoichiometry Workbook",
+            filetypes=[("Excel Workbook", "*.xlsx")],
+        )
+        if not path:
+            return
+
+        try:
+            project_values, rows = spreadsheet_io.import_stoichiometry_workbook(
+                path, self.HEADERS, self.OUTPUT_COLUMNS
+            )
+            self.stoich_sheet.set_sheet_data(
+                rows, reset_col_positions=False, reset_row_positions=False
+            )
+            for name, variable in self.project_vars.items():
+                variable.set(project_values.get(name, ""))
+            for row_index, row in enumerate(rows):
+                self.update_row_editability(
+                    row_index=row_index, calculation_type=row[2]
+                )
+            self.stoich_sheet.refresh()
+        except (OSError, ValueError, KeyError) as error:
+            messagebox.showerror("Excel Import Error", str(error), parent=self)
+
+    def reset_project(self):
+        for variable in self.project_vars.values():
+            variable.set("")
+        self.stoich_sheet.set_sheet_data(
+            [[""] * len(self.HEADERS) for _ in range(16)],
+            reset_col_positions=False,
+            reset_row_positions=False,
+        )
+        for row_index in range(16):
+            self.update_row_editability(row_index=row_index, calculation_type="")
+        self.stoich_sheet.refresh()
+
+    def start_new_project(self):
+        if not self.has_project_data():
+            self.reset_project()
+            return
+        choice = messagebox.askyesnocancel(
+            "New Project",
+            "Export the current project before starting a new project?",
+            parent=self,
+        )
+        if choice is None:
+            return
+        if choice and not self.export_report():
+            return
+        self.reset_project()
+
     # -------------------------------------------------
     # EDITABLE / READ-ONLY CELLS
     # -------------------------------------------------
@@ -140,7 +279,7 @@ class StoichiometryWindow(tk.Tk):
     def update_row_editability(self, event=None, row_index=None, calculation_type=None):
         if event is not None:
             row_index, column_index = event.loc
-            if column_index != 1:
+            if column_index != 2:
                 return
             calculation_type = event.value
 
@@ -150,7 +289,7 @@ class StoichiometryWindow(tk.Tk):
         kind = str(calculation_type or "").strip().upper()
         editable = self.EDITABLE_COLUMNS.get(kind, set())
 
-        for column in range(2, len(self.HEADERS)):
+        for column in range(3, len(self.HEADERS)):
             cell = self.stoich_sheet.span(row_index, column)
             if column in self.OUTPUT_COLUMNS:
                 cell.readonly(True)
@@ -203,53 +342,53 @@ class StoichiometryWindow(tk.Tk):
             raise ValueError(f"Row {row_number}: {label} must be a number.") from error
 
     def calculate_row(self, row, row_index):
-        kind = str(row[1] or "").strip().upper()
+        kind = str(row[2] or "").strip().upper()
         if kind not in self.EDITABLE_COLUMNS:
             raise ValueError(f"Row {row_index + 1}: select a calculation type.")
         number = lambda col, label: self.read_number(row, col, label, row_index + 1)
 
         if kind == "MOLES":
-            value = engine.calculate_moles(number(8, "Mass"), number(4, "Molecular Weight"))
-            return {14: value}
-        if kind == "ASSAY CORRECTED MASS":
-            value = engine.calculate_assay_corrected_mass(number(8, "Mass"), number(7, "Assay"))
+            value = engine.calculate_moles(number(9, "Mass"), number(5, "Molecular Weight"))
             return {15: value}
+        if kind == "ASSAY CORRECTED MASS":
+            value = engine.calculate_assay_corrected_mass(number(9, "Mass"), number(8, "Assay"))
+            return {16: value}
         if kind == "STOICHIOMETRIC MOLES":
-            value = engine.calculate_stoichiometric_moles(number(3, "Base Moles"), number(6, "Equivalent"))
-            return {14: value}
+            value = engine.calculate_stoichiometric_moles(number(4, "Base Moles"), number(7, "Equivalent"))
+            return {15: value}
         if kind == "REAGENT REQUIREMENT":
             moles, mass = engine.calculate_reagent_requirement(
-                number(2, "Base Quantity"), number(4, "Base Molecular Weight"),
-                number(5, "Reagent Molecular Weight"), number(6, "Equivalent"),
-                number(7, "Strength"),
+                number(3, "Base Quantity"), number(5, "Base Molecular Weight"),
+                number(6, "Reagent Molecular Weight"), number(7, "Equivalent"),
+                number(8, "Strength"),
             )
-            return {14: moles, 15: mass}
+            return {15: moles, 16: mass}
         if kind == "REAGENT MASS":
             mass = engine.calculate_reagent_mass(
-                number(3, "Base Moles"), number(5, "Molecular Weight"),
-                number(7, "Strength"),
+                number(4, "Base Moles"), number(6, "Molecular Weight"),
+                number(8, "Strength"),
             )
-            return {15: mass}
+            return {16: mass}
         if kind == "LIQUID VOLUME":
-            volume = engine.calculate_volume(number(8, "Mass"), number(9, "Density"))
-            return {16: volume}
+            volume = engine.calculate_volume(number(9, "Mass"), number(10, "Density"))
+            return {17: volume}
         if kind == "PREPARED SOLVENT VOLUME":
             volume = engine.calculate_solvent_volume(
-                number(2, "Base Quantity"), number(6, "Equivalent"),
-                number(7, "Strength"), number(10, "Pure Density"),
-                number(11, "Solution Density"),
+                number(3, "Base Quantity"), number(7, "Equivalent"),
+                number(8, "Strength"), number(11, "Pure Density"),
+                number(12, "Solution Density"),
             )
-            return {16: volume}
+            return {17: volume}
         if kind == "MOLARITY VOLUME":
             volume = engine.calculate_molarity_volume(
-                number(3, "Base Moles"), number(12, "Molarity")
+                number(4, "Base Moles"), number(13, "Molarity")
             )
-            return {16: volume}
+            return {17: volume}
         volume = engine.calculate_normality_volume(
-            number(3, "Base Moles"), number(12, "Normality"),
-            number(13, "N-Factor"),
+            number(4, "Base Moles"), number(13, "Normality"),
+            number(14, "N-Factor"),
         )
-        return {16: volume}
+        return {17: volume}
 
     def calculate_rows(self):
         sheet_data = self.stoich_sheet.data
@@ -258,7 +397,7 @@ class StoichiometryWindow(tk.Tk):
 
         for row_index in rows:
             row = sheet_data[row_index]
-            if not any(value is not None and str(value).strip() for value in row[:14]):
+            if not any(value is not None and str(value).strip() for value in row[:15]):
                 continue
             try:
                 outputs = self.calculate_row(row, row_index)
@@ -275,5 +414,9 @@ class StoichiometryWindow(tk.Tk):
 
 
 if __name__ == "__main__":
-    app = StoichiometryWindow()
+    app = tk.Tk()
+    app.title("Stoichiometry Calculator")
+    app.geometry("1250x720")
+    app.minsize(1000, 600)
+    StoichiometryUI(app)
     app.mainloop()

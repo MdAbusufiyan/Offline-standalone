@@ -136,3 +136,84 @@ def import_excel_template(file_path):
     workbook.close()
 
     return project_details, recipe_rows
+
+def export_stoichiometry_template(file_path, project_details, headers):
+    """Write a blank stoichiometry workbook with project fields and table headers."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Stoichiometry"
+
+    for row, (label, value) in enumerate(project_details.items(), start=1):
+        sheet.cell(row=row, column=1, value=label)
+        sheet.cell(row=row, column=2, value=value)
+
+    header_row = len(project_details) + 2
+    for column, header in enumerate(headers, start=1):
+        sheet.cell(row=header_row, column=column, value=header)
+
+    workbook.save(file_path)
+
+
+def export_stoichiometry_report(file_path, project_details, headers, table_rows):
+    """Write stoichiometry project details and table contents to an Excel report."""
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Stoichiometry Report"
+
+    for row, (label, value) in enumerate(project_details.items(), start=1):
+        sheet.cell(row=row, column=1, value=label)
+        sheet.cell(row=row, column=2, value=value)
+
+    header_row = len(project_details) + 2
+    for column, header in enumerate(headers, start=1):
+        sheet.cell(row=header_row, column=column, value=header)
+
+    for row_number, values in enumerate(table_rows, start=header_row + 1):
+        if not any(value is not None and str(value).strip() for value in values):
+            continue
+        for column, value in enumerate(values, start=1):
+            sheet.cell(row=row_number, column=column, value=value)
+
+    workbook.save(file_path)
+
+
+def import_stoichiometry_workbook(file_path, headers, output_columns, min_rows=16):
+    workbook = load_workbook(file_path, data_only=True)
+    sheet = workbook.active
+    header_row = None
+
+    for row_number in range(1, sheet.max_row + 1):
+        workbook_headers = [
+            sheet.cell(row=row_number, column=column).value
+            for column in range(1, len(headers) + 1)
+        ]
+        if workbook_headers == list(headers):
+            header_row = row_number
+            break
+
+    if header_row is None:
+        workbook.close()
+        raise ValueError("This workbook does not contain a matching stoichiometry table.")
+
+    project_details = {}
+    for row_number in range(1, header_row):
+        label = sheet.cell(row=row_number, column=1).value
+        value = sheet.cell(row=row_number, column=2).value
+        if label:
+            project_details[str(label)] = "" if value is None else str(value)
+
+    rows = []
+    for values in sheet.iter_rows(
+        min_row=header_row + 1, max_col=len(headers), values_only=True
+    ):
+        row = list(values)
+        if not any(value is not None and str(value).strip() for value in row[:len(headers) - len(output_columns)]):
+            continue
+        for column in output_columns:
+            if 0 <= column < len(row):
+                row[column] = ""
+        rows.append(row)
+
+    workbook.close()
+    rows.extend([[""] * len(headers) for _ in range(max(0, min_rows - len(rows)))])
+    return project_details, rows

@@ -18,6 +18,12 @@ class MasterWindow(tk.Tk):
 
     def __init__(self):
         super().__init__()
+        ttk.Style(self).map(
+            "TNotebook.Tab",
+            background=[("selected", "#E4EDF2")],
+            foreground=[("selected", "#243746")],
+            font=[("selected", ("Segoe UI", 9, "bold"))],
+        )
         self.title("MY Workspace")
         screen_width = self.winfo_screenwidth()
         screen_height = self.winfo_screenheight()

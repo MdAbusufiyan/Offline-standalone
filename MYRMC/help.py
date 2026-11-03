@@ -153,20 +153,20 @@ def create_safety_help_page(parent):
 
     sections = [
         ("Search", [
-            "Enter a chemical name in the search box and choose a suggestion or start the search. The explorer also accepts CAS numbers and chemical names supported by PubChem.",
+            "Enter a chemical name or CAS number. Choose an autocomplete suggestion or press Enter to search.",
             "Use Clear to remove the current result. Chemical properties are shown when PubChem provides them.",
         ]),
         ("Hazards and NFPA 704", [
             "GHS pictograms and hazard statements come from PubChem when available. Wikipedia hazard details are shown when a matching safety profile is found.",
             "The NFPA diamond shows health (H), flammability (F), reactivity (R), and special (S) ratings found in the safety profile. A dash means no value was found.",
-            "Open Wiki source opens the Wikipedia page used for the profile, when available.",
+            "Open Wiki source opens the Wikipedia page used for the profile, when one is available.",
         ]),
         ("Safety Data Sheets", [
             "SDS PDF links appear in the hazard details when available. Configure SERPER_API_KEY or SERPER_API_KEYS to enable SDS searches.",
             "Confirm handling requirements against the current supplier SDS and your organization's procedures. Public safety data may be incomplete or out of date.",
         ]),
         ("Save and cached data", [
-            "Save adds the displayed chemical properties to the selected Excel file. Use Open Log File to create a workbook or load an existing one.",
+            "Save adds the displayed chemical properties to the selected workbook. Use Open Log File to create or load an Excel file.",
             "When offline, results may load from the local cache and may be older than current online sources.",
         ]),
     ]

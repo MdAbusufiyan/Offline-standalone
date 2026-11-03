@@ -6,13 +6,13 @@ try:
     from .rmc_ui import create_rmc_ui
     from .draw import MoleculeEditor
     from .help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
-    from .master_safety import MasterSafetyApp
+    from .safety_search import MasterSafetyApp
 except ImportError:
     from stoichiometry_ui import create_stoichiometry_ui
     from rmc_ui import create_rmc_ui
     from draw import MoleculeEditor
     from help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
-    from master_safety import MasterSafetyApp
+    from safety_search import MasterSafetyApp
 
 class MasterWindow(tk.Tk):
 

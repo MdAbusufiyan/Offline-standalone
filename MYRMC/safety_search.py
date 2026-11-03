@@ -1,4 +1,4 @@
-import tkinter as tk
+﻿import tkinter as tk
 from tkinter import ttk, messagebox, filedialog
 import requests
 from PIL import Image, ImageTk, ImageDraw
@@ -7,13 +7,16 @@ from openpyxl import load_workbook, Workbook
 from openpyxl.styles import Font, Alignment
 import os
 import sys
-import json
 import threading
 import time
 import webbrowser
 import re
 from openpyxl.utils import get_column_letter
-import hashlib
+
+try:
+    from .safety_engine import SafetyEngine
+except ImportError:
+    from safety_engine import SafetyEngine
 
 # Load the repository's safety package before MYRMC/safety.py can shadow it
 # when this file is launched directly.
@@ -22,37 +25,9 @@ if REPO_DIR in sys.path:
     sys.path.remove(REPO_DIR)
 sys.path.insert(0, REPO_DIR)
 
-from safety.safety import fetch_sds_safety, fetch_wikipedia_safety
-
-
-def get_app_data_dir():
-    base = os.getenv("LOCALAPPDATA") or os.path.expanduser("~")
-    path = os.path.join(base, "LabBuddy", "backend")
-    os.makedirs(path, exist_ok=True)
-    return path
-
-
 SEARCH_PLACEHOLDER = "Use me for search…"
 PLACEHOLDER_COLOR = "gray"
 NORMAL_COLOR = "black"
-APP_DATA_DIR = get_app_data_dir()
-CACHE_FILE = os.path.join(APP_DATA_DIR, "chemical_cache.json")
-CACHE_SIG_FILE = os.path.join(APP_DATA_DIR, "chemical_cache.sig")
-readme_path = os.path.join(APP_DATA_DIR, "README.txt")
-if not os.path.exists(readme_path):
-    try:
-        with open(readme_path, "w", encoding="utf-8") as f:
-            f.write(
-                "LAB Buddy – Backend Data Folder\n\n"
-                "This folder stores local cache files used by LAB Buddy\n"
-                "to enable offline operation and faster searches.\n\n"
-                "⚠ Do not delete or modify files in this folder.\n"
-                "Deleting it may require LAB Buddy to re-download data.\n"
-            )
-    except:
-        pass
-
-
 def resource_path(relative_path):
     """ Get absolute path to resource, works for dev and PyInstaller """
     try:
@@ -66,8 +41,9 @@ class PubChemScraperApp:
 
     def __init__(self, root):
         self.root = root
+        self.engine = SafetyEngine()
         if isinstance(root, (tk.Tk, tk.Toplevel)):
-            root.title("LAB Buddy")
+            # root.title("LAB Buddy")
             root.geometry("1050x750")
             root.minsize(1350, 750)
             root.state("zoomed")
@@ -84,12 +60,12 @@ class PubChemScraperApp:
         self.suggestion_popup = None
         self.search_in_progress = False
         self.header_bg_image = None
-        try:
-            img = Image.open(resource_path("header_polymer.png"))
-            img = img.resize((1600, 70), Image.Resampling.LANCZOS)
-            self.header_bg_image = ImageTk.PhotoImage(img)
-        except Exception as e:
-            pass
+        # try:
+        #     img = Image.open(resource_path("header_polymer.png"))
+        #     img = img.resize((1600, 70), Image.Resampling.LANCZOS)
+        #     self.header_bg_image = ImageTk.PhotoImage(img)
+        # except Exception as e:
+        #     pass
         self.suggestions = []
         self.suggestion_listbox = None
         self.autocomplete_active = False
@@ -110,30 +86,6 @@ class PubChemScraperApp:
         self.molweight_var = tk.StringVar()
         self.density_var = tk.StringVar()
         self.create_widgets()
-        self.cache = {}
-        try:
-            with open(CACHE_FILE, "rb") as f:
-                raw = f.read()
-            with open(CACHE_SIG_FILE, "r") as sig:
-                stored_hash = sig.read().strip()
-            if self.compute_hash(raw) != stored_hash:
-                raise ValueError("Cache integrity check failed")
-            self.cache = json.loads(raw.decode("utf-8"))
-            self.log("✓ Cache loaded (integrity verified)")
-        except Exception:
-            self.cache = {}
-            self.log("⚠ Cache invalid or missing — ignored safely")
-        # ✅ ALWAYS build indices (outside except)
-        self.cas_index = {}
-        self.iupac_index = {}
-        self.smiles_index = {}
-        for key, data in self.cache.items():
-            if data.get("cas"):
-                self.cas_index[data["cas"].lower()] = key
-            if data.get("iupac"):
-                self.iupac_index[self.normalize_key(data["iupac"])] = key
-            if data.get("smiles"):
-                self.smiles_index[data["smiles"]] = key
 
     def on_close(self):
         if messagebox.askyesno(
@@ -161,78 +113,70 @@ class PubChemScraperApp:
         return background
 
     def cache_suggestions(self, query, limit=6):
-        q = self.normalize_key(query)
-        results = []
-        for key, data in self.cache.items():
-            name = self.normalize_key(data.get("name", ""))
-            if name.startswith(q):
-                results.append(data["name"])
-                if len(results) >= limit:
-                    break
-        return results
+        return self.engine.cached_suggestions(query, limit)
 
     def create_widgets(self):
         # ================= HEADER BAR =================
-        header_frame = tk.Frame(self.root, height=70)
-        header_frame.grid(row=0, column=0, sticky="ew")
-        header_frame.grid_propagate(False)
-        # Header background image
-        if self.header_bg_image:
-            bg = tk.Label(header_frame, image=self.header_bg_image)
-            bg.place(relx=0, rely=0, relwidth=1, relheight=1)
-        # App title
-        tk.Label(
-            header_frame,
-            text="LAB Buddy",
-            font=("Segoe UI", 16, "bold"),
-            fg="white",
-            bg="#3D91AD"
-        ).pack(side="top", pady=(8, 0))
-        about_btn = tk.Button(
-            header_frame,
-            text="About",
-            font=("Segoe UI", 10, "bold"),
-            bg="#E6E6E6",
-            fg="#000000",
-            relief="raised",
-            bd=2,
-            highlightthickness=0,
-            activebackground="#DADADA",
-            activeforeground="#000000",
-            cursor="hand2",
-            command=self.open_about_window
-        )
-        about_btn.grid(
-            row=0,
-            column=0,
-            sticky="w",
-            padx=10,
-            pady=10
-        )
-        about_btn.bind("<Enter>", lambda e: about_btn.config(bg="#DADADA"))
-        about_btn.bind("<Leave>", lambda e: about_btn.config(bg="#E6E6E6"))
-        help_btn = tk.Button(
-            header_frame,
-            text="Help",
-            font=("Segoe UI", 10, "bold"),
-            bg="#CED2D6",
-            fg="#000000",
-            relief="raised",
-            bd=2,
-            highlightthickness=0,
-            activebackground="#DADADA",
-            activeforeground="#000000",
-            cursor="hand2",
-            command=self.open_help_pdf
-        )
-        help_btn.grid(
-            row=0,
-            column=1,
-            sticky="e",
-            padx=10,
-            pady=10
-        )
-        header_frame.grid_columnconfigure(1, weight=1)
+        # header_frame = tk.Frame(self.root, height=70)
+        # header_frame.grid(row=0, column=0, sticky="ew")
+        # header_frame.grid_propagate(False)
+        # # Header background image
+        # if self.header_bg_image:
+        #     bg = tk.Label(header_frame, image=self.header_bg_image)
+        #     bg.place(relx=0, rely=0, relwidth=1, relheight=1)
+        # # App title
+        # tk.Label(
+        #     header_frame,
+        #     text="LAB Buddy",
+        #     font=("Segoe UI", 16, "bold"),
+        #     fg="white",
+        #     bg="#3D91AD"
+        # ).pack(side="top", pady=(8, 0))
+        # about_btn = tk.Button(
+        #     header_frame,
+        #     text="About",
+        #     font=("Segoe UI", 10, "bold"),
+        #     bg="#E6E6E6",
+        #     fg="#000000",
+        #     relief="raised",
+        #     bd=2,
+        #     highlightthickness=0,
+        #     activebackground="#DADADA",
+        #     activeforeground="#000000",
+        #     cursor="hand2",
+        #     command=self.open_about_window
+        # )
+        # about_btn.grid(
+        #     row=0,
+        #     column=0,
+        #     sticky="w",
+        #     padx=10,
+        #     pady=10
+        # )
+        # about_btn.bind("<Enter>", lambda e: about_btn.config(bg="#DADADA"))
+        # about_btn.bind("<Leave>", lambda e: about_btn.config(bg="#E6E6E6"))
+        # help_btn = tk.Button(
+        #     header_frame,
+        #     text="Help",
+        #     font=("Segoe UI", 10, "bold"),
+        #     bg="#CED2D6",
+        #     fg="#000000",
+        #     relief="raised",
+        #     bd=2,
+        #     highlightthickness=0,
+        #     activebackground="#DADADA",
+        #     activeforeground="#000000",
+        #     cursor="hand2",
+        #     command=self.open_help_pdf
+        # )
+        # help_btn.grid(
+        #     row=0,
+        #     column=1,
+        #     sticky="e",
+        #     padx=10,
+        #     pady=10
+        # )
+        # header_frame.grid_columnconfigure(1, weight=1)
         main_frame = tk.Frame(self.root)
         main_frame.grid(row=1, column=0, sticky="nsew", padx=20, pady=10)
         self.root.grid_rowconfigure(1, weight=1)
@@ -286,6 +230,7 @@ class PubChemScraperApp:
             font=("Arial", 11),
             width=3
         )
+        self.search_button = search_btn
         search_btn.pack(side="right", padx=(5, 0))
         ttk.Separator(left_frame, orient="horizontal").pack(fill="x", pady=10)
          # --- INFO ROW 1: TITLE + CAS ---
@@ -903,17 +848,8 @@ class PubChemScraperApp:
         self.excel_frame_visible = not self.excel_frame_visible
 
     def fetch_suggestions(self, query):
-        try:
-            url = f"https://pubchem.ncbi.nlm.nih.gov/rest/autocomplete/compound/{query}/json?limit=10"
-            response = requests.get(url, timeout=3)
-            if response.status_code == 200:
-                data = response.json()
-                suggestions = []
-                if 'dictionary_terms' in data and 'compound' in data['dictionary_terms']:
-                    suggestions = data['dictionary_terms']['compound'][:10]
-                self.root.after(0, self.show_suggestions, suggestions)
-        except:
-            pass
+        suggestions = self.engine.suggestions(query)
+        self.root.after(0, self.show_suggestions, suggestions)
 
     def show_suggestions(self, suggestions):
         if not suggestions or not self.name_entry.get().strip():
@@ -1017,194 +953,6 @@ class PubChemScraperApp:
         self.hazard_label.pack(expand=True)
         self.hazard_text.delete(1.0, tk.END)
         self.current_data = None
-
-    def fetch_density(self, cid):
-        try:
-            url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON"
-            response = requests.get(url, timeout=15)
-            if response.status_code != 200:
-                return None, None
-            data = response.json()
-            sections = data.get("Record", {}).get("Section", [])
-            for section in sections:
-                if section.get("TOCHeading") == "Chemical and Physical Properties":
-                    for sub in section.get("Section", []):
-                        if sub.get("TOCHeading") == "Experimental Properties":
-                            for prop in sub.get("Section", []):
-                                if "density" in prop.get("TOCHeading", "").lower():
-                                    for info in prop.get("Information", []):
-                                        value = info.get("Value", {})
-                                        text = ""
-                                        if "StringWithMarkup" in value:
-                                            text = value["StringWithMarkup"][0].get("String", "")
-                                        elif "StringValue" in value:
-                                            text = value["StringValue"]
-                                        if not text:
-                                            continue
-                                        # ---- Extract number ----
-                                        match = re.search(r"([\d.]+)", text)
-                                        if not match:
-                                            continue
-                                        density = float(match.group(1))
-                                        # ---- Detect temperature ----
-                                        temp_c = 25  # default lab temp
-                                        if "°f" in text.lower():
-                                            temp_f_match = re.search(r"([\d.]+)\s*°\s*f", text.lower())
-                                            if temp_f_match:
-                                                temp_f = float(temp_f_match.group(1))
-                                                temp_c = round((temp_f - 32) * 5 / 9)
-                                        elif "°c" in text.lower():
-                                            temp_c_match = re.search(r"([\d.]+)\s*°\s*c", text.lower())
-                                            if temp_c_match:
-                                                temp_c = round(float(temp_c_match.group(1)))
-                                        return density, f"g/mL @ {temp_c} °C"
-            return None, None
-        except Exception as e:
-            self.log(f"⚠ Density error: {e}")
-            return None, None
-
-    def fetch_iupac_name(self, cid):
-        iupac_name = "Not available"
-        try:
-            url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON"
-            response = requests.get(url, timeout=15)
-            if response.status_code == 200:
-                data = response.json()
-                sections = data.get('Record', {}).get('Section', [])
-                for section in sections:
-                    if section.get('TOCHeading') == 'Names and Identifiers':
-                        for subsection in section.get('Section', []):
-                            if subsection.get('TOCHeading') == 'Computed Descriptors':
-                                for info_section in subsection.get('Section', []):
-                                    if info_section.get('TOCHeading') == 'IUPAC Name':
-                                        for info in info_section.get('Information', []):
-                                            value = info.get('Value', {})
-                                            if 'StringWithMarkup' in value:
-                                                markup_list = value['StringWithMarkup']
-                                                if markup_list and len(markup_list) > 0:
-                                                    iupac_name = markup_list[0].get('String', 'Not available')
-                                                    self.log(f"✓ IUPAC Name found")
-                                                    return iupac_name
-                                        break
-                                break
-                        break
-        except Exception as e:
-            self.log(f"⚠ IUPAC: {str(e)}")
-        return iupac_name
-
-    def fetch_smiles(self, cid):
-        smiles = "Not available"
-        try:
-            url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON"
-            response = requests.get(url, timeout=15)
-            if response.status_code == 200:
-                data = response.json()
-                sections = data.get('Record', {}).get('Section', [])
-                for section in sections:
-                    if section.get('TOCHeading') == 'Names and Identifiers':
-                        for subsection in section.get('Section', []):
-                            if subsection.get('TOCHeading') == 'Computed Descriptors':
-                                for info_section in subsection.get('Section', []):
-                                    if info_section.get('TOCHeading') == 'SMILES':
-                                        for info in info_section.get('Information', []):
-                                            value = info.get('Value', {})
-                                            if 'StringWithMarkup' in value:
-                                                markup_list = value['StringWithMarkup']
-                                                if markup_list and len(markup_list) > 0:
-                                                    smiles = markup_list[0].get('String', 'Not available')
-                                                    self.log(f"✓ SMILES found")
-                                                    return smiles
-                                        break
-                                break
-                        break
-        except Exception as e:
-            self.log(f"⚠ SMILES: {str(e)}")
-        return smiles
-
-    def find_ghs_section(self, sections, path=[]):
-        for section in sections:
-            heading = section.get('TOCHeading', '')
-            if 'GHS Classification' in heading:
-                return section
-            if 'Section' in section:
-                result = self.find_ghs_section(section['Section'], path + [heading])
-                if result:
-                    return result
-        return None
-
-    def fetch_ghs_data(self, cid):
-        pictograms = []
-        hazard_statements = []
-        try:
-            url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON"
-            response = requests.get(url, timeout=15)
-            if response.status_code == 200:
-                data = response.json()
-                sections = data.get('Record', {}).get('Section', [])
-                for section in sections:
-                    if section.get('TOCHeading') == 'Safety and Hazards':
-                        ghs_section = self.find_ghs_section(section.get('Section', []))
-                        if ghs_section:
-                            self.log(f"✓ Found GHS section")
-                            for info in ghs_section.get('Information', []):
-                                info_name = info.get('Name', '')
-                                if info_name == 'Pictogram(s)':
-                                    value = info.get('Value', {})
-                                    string_with_markup = value.get('StringWithMarkup', [])
-                                    for item in string_with_markup:
-                                        if len(pictograms) >= 3:
-                                            break
-                                        markup_list = item.get('Markup', [])
-                                        for markup in markup_list:
-                                            if len(pictograms) >= 3:
-                                                break
-                                            if markup.get('Type') == 'Icon':
-                                                pic_url = markup.get('URL', '')
-                                                pic_label = markup.get('Extra', '')
-                                                if pic_url:
-                                                    pictograms.append({
-                                                        'url': pic_url,
-                                                        'label': pic_label
-                                                    })
-                                elif 'GHS Hazard Statement' in info_name or info_name == 'Hazard Statement(s)':
-                                    value = info.get('Value', {})
-                                    if 'StringValueList' in value:
-                                        for statement in value['StringValueList']:
-                                            if len(hazard_statements) >= 5:
-                                                break
-                                            hazard_statements.append(statement)
-                                    elif 'StringValue' in value:
-                                        if len(hazard_statements) < 5:
-                                            hazard_statements.append(value['StringValue'])
-                                    elif 'StringWithMarkup' in value:
-                                        for item in value['StringWithMarkup']:
-                                            if len(hazard_statements) >= 5:
-                                                break
-                                            if 'String' in item:
-                                                hazard_statements.append(item['String'])
-                            break
-        except Exception as e:
-            pass
-        return pictograms, hazard_statements
-
-    def load_ghs_images(self, pictograms):
-        images = []
-        labels = []
-        for pic in pictograms:
-            try:
-                url = pic['url']
-                label = pic['label']
-                gif_url = url.replace('.svg', '.gif')
-                response = requests.get(gif_url, timeout=5)
-                if response.status_code == 200:
-                    img = Image.open(BytesIO(response.content))
-                    img = img.resize((100, 100), Image.Resampling.LANCZOS)
-                    photo = ImageTk.PhotoImage(img)
-                    images.append(photo)
-                    labels.append(label)
-            except:
-                pass
-        return images, labels
 
     def display_ghs_images(self, images, labels):
         for widget in self.hazard_frame.winfo_children():
@@ -1323,18 +1071,6 @@ class PubChemScraperApp:
             self.include_smiles.set('SMILES' in headers)
             self.include_density.set('Density' in headers)
 
-    def fetch_preferred_name(self, cid):
-        try:
-            url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug_view/data/compound/{cid}/JSON"
-            response = requests.get(url, timeout=10)
-            if response.status_code == 200:
-                data = response.json()
-                record = data.get("Record", {})
-                return record.get("RecordTitle", "Not available")
-        except:
-            pass
-        return "Not available"
-
     def open_pubchem_page(self):
         if not self.current_data:
             messagebox.showwarning(
@@ -1345,41 +1081,6 @@ class PubChemScraperApp:
         cid = self.current_data.get("cid")
         if cid:
             webbrowser.open_new(f"https://pubchem.ncbi.nlm.nih.gov/compound/{cid}")
-
-    def is_online(self):
-        try:
-            requests.get("https://pubchem.ncbi.nlm.nih.gov", timeout=2)
-            return True
-        except:
-            return False
-
-    def normalize_key(self, name: str) -> str:
-        return re.sub(r"\s+", " ", name.strip().lower())
-
-    def compute_hash(self, raw_bytes: bytes) -> str:
-        return hashlib.sha256(raw_bytes).hexdigest()
-
-    def normalize_cached_to_current(self, cached):
-        """
-
-        Converts cached schema → current_data schema
-
-        """
-        return {
-            "name": cached.get("name"),
-            "cid": cached.get("cid"),
-            "cas": cached.get("cas"),
-            "formula": cached.get("formula"),
-            "molweight_value": cached.get("mw"),
-            "molweight_unit": cached.get("mw_u"),
-            "density_value": cached.get("dens"),
-            "density_unit": cached.get("dens_u"),
-            "iupac": cached.get("iupac"),
-            "smiles": cached.get("smiles"),
-            "image": cached.get("img"),
-            "wikipedia_safety": cached.get("wikipedia_safety"),
-            "sds_links": cached.get("sds_links", {}),
-        }
 
     def format_safety_details(self, ghs_statements, wikipedia_safety, sds_links):
         """Build the existing hazard panel text from all available sources."""
@@ -1405,304 +1106,11 @@ class PubChemScraperApp:
             lines.extend(("", "Safety Data Sheets (PDF)", *links))
         return "\n".join(lines)
 
-    def search_chemical(self):
-        raw_query = self.name_entry.get().strip()
-        chemical_name = raw_query.lower()
-        key = self.normalize_key(raw_query)
-        now = time.time()
-        if self.search_in_progress:
-            self.log("⏳ Search already in progress")
-            return
-        if now - self.last_search_time < 1:
-            self.log("⏳ Please wait before searching again")
-            return
-        if self.last_searched_query == chemical_name and self.current_data:
-            self.log("ℹ Same compound already loaded")
-            return
-        if not chemical_name:
-            messagebox.showwarning("Input Error", "Please enter a chemical name")
-            return
-        self.clear_results()   # 🔑 ALWAYS reset UI
-        self.hide_suggestions()
-        self.search_in_progress = True
-        self.last_search_time = now
-        online = self.is_online()
-        cache_key = None
-        if key in self.cache:
-            cache_key = key
-        elif chemical_name in self.cas_index:
-            cache_key = self.cas_index[chemical_name]
-        elif key in self.iupac_index:
-            cache_key = self.iupac_index[key]
-        elif raw_query in self.smiles_index:
-            cache_key = self.smiles_index[raw_query]
-        if cache_key is not None and cache_key in self.cache and not online:
-            cached = self.cache[cache_key]
-            self.log("✓ Loaded from local cache")
-            self.current_data = self.normalize_cached_to_current(cached)
-            self.last_searched_query = chemical_name
-            # Populate UI (same as before)
-            cd = self.current_data
-            self.title_var.set(cd["name"])
-            self.cas_var.set(cd["cas"])
-            self.formula_var.set(cd["formula"])
-            self.molweight_var.set(f'{cd["molweight_value"]} {cd["molweight_unit"]}')
-            self.density_var.set(
-                f'{cd["density_value"]} {cd["density_unit"]}'
-                if cd["density_value"] is not None else "Not available"
-            )
-            self.set_text_readonly(self.iupac_text, cd["iupac"])
-            self.set_text_readonly(self.smiles_text, cd["smiles"])
-            self.hazard_text.delete(1.0, tk.END)
-            cached_ghs = self.cache.get(cache_key, {}).get("ghs", [])
-            cached_record = self.cache.get(cache_key, {})
-            self.set_text_readonly(
-                self.hazard_text,
-                self.format_safety_details(
-                    cached_ghs,
-                    cached_record.get("wikipedia_safety"),
-                    cached_record.get("sds_links", {}),
-                ) + "\n\n(Loaded from cache; online safety data may be newer.)"
-            )
-
-            def load_cached_image():
-                try:
-                    img = Image.open(
-                        BytesIO(requests.get(cd["image"], timeout=5).content)
-                    )
-                    img.thumbnail((500, 320))
-                    photo = ImageTk.PhotoImage(img)
-                    self.root.after(
-                        0,
-                        lambda: (
-                            self.image_label.config(image=photo, text=""),
-                            setattr(self.image_label, "image", photo)
-                        )
-                    )
-                except:
-                    self.root.after(
-                        0,
-                        lambda: self.image_label.config(
-                            text="Offline (no image)", image=""
-                        )
-                    )
-            threading.Thread(
-                target=load_cached_image,
-                daemon=True
-            ).start()
-            if online:
-                threading.Thread(
-                    target=self.silent_refresh,
-                    args=(cache_key,),
-                    daemon=True
-                ).start()
-            self.search_in_progress = False
-            return
-        now = time.time()
-        # Update search state
-        self.search_in_progress = True
-        self.last_search_time = now
-        self.suggestion_confirmed = False
-        self.log(f"\n{'='*40}")
-        self.log(f"Searching: {chemical_name}")
-        self.log(f"{'='*40}")
-        try:
-            search_url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{chemical_name}/JSON"
-            response = requests.get(search_url, timeout=10)
-            if response.status_code != 200:
-                self.log(f"✗ Chemical not found")
-                messagebox.showerror("Not Found", f"'{chemical_name}' not found")
-                return
-            data = response.json()
-            cid = data['PC_Compounds'][0]['id']['id']['cid']
-            self.log(f"✓ CID: {cid}")
-            preferred_name = self.fetch_preferred_name(cid)
-            self.title_var.set(preferred_name)
-            molecular_weight_value, molecular_weight_unit = self.fetch_molecular_weight(cid)
-            density_value, density_unit = self.fetch_density(cid)
-            if density_value is not None:
-                self.density_var.set(f"{density_value} {density_unit}")
-                self.log(f"✓ Density: {density_value} {density_unit}")
-            else:
-                self.density_var.set("Not available")
-                self.log(f"none")
-            molecular_formula = "Not available"
-            try:
-                props = data['PC_Compounds'][0]['props']
-                for prop in props:
-                    if prop['urn']['label'] == 'Molecular Formula':
-                        molecular_formula = prop['value'].get('sval', "Not available")
-                        break
-            except:
-                pass
-            self.formula_var.set(molecular_formula)
-            self.molweight_var.set(f"{molecular_weight_value} {molecular_weight_unit}")
-            self.log(f"✓ Formula: {molecular_formula}")
-            self.log(f"✓ Mol.Weight: {molecular_weight_value} {molecular_weight_unit}")
-            # Get CAS number
-            cas_number = "Not available"
-            try:
-                syn_url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/{cid}/synonyms/JSON"
-                syn_response = requests.get(syn_url, timeout=10)
-                if syn_response.status_code == 200:
-                    syn_data = syn_response.json()
-                    synonyms = syn_data['InformationList']['Information'][0]['Synonym']
-                    for syn in synonyms:
-                        if '-' in syn and syn.replace('-', '').isdigit():
-                            parts = syn.split('-')
-                            if len(parts) == 3 and parts[2].isdigit() and len(parts[2]) == 1:
-                                cas_number = syn
-                                break
-            except:
-                pass
-            self.cas_var.set(cas_number)
-            self.log(f"✓ CAS: {cas_number}")
-            iupac_name = self.fetch_iupac_name(cid)
-            smiles = self.fetch_smiles(cid)
-            self.set_text_readonly(self.iupac_text, iupac_name)
-            self.set_text_readonly(self.smiles_text, smiles)
-            # Get structure image
-            image_url = f"https://pubchem.ncbi.nlm.nih.gov/image/imgsrv.fcgi?cid={cid}&t=l"
-            try:
-                img_response = requests.get(image_url, timeout=10)
-                if img_response.status_code == 200:
-                    img = Image.open(BytesIO(img_response.content))
-                    img.thumbnail((500, 320))
-                    photo = ImageTk.PhotoImage(img)
-                    self.image_label.config(image=photo, text="")
-                    self.image_label.image = photo
-                    self.log(f"✓ Image loaded")
-            except:
-                pass
-            # Fetch GHS data
-            pictograms, hazard_statements = self.fetch_ghs_data(cid)
-            if pictograms:
-                images, labels = self.load_ghs_images(pictograms)
-                if images:
-                    self.display_ghs_images(images, labels)
-                    self.log(f"✓ GHS: {len(images)} pictogram(s)")
-            safety_names = list(dict.fromkeys(
-                name for name in (preferred_name, raw_query, iupac_name) if name
-            ))
-            try:
-                wikipedia_safety = fetch_wikipedia_safety(safety_names)
-            except Exception as exc:
-                wikipedia_safety = None
-                self.log(f"Wikipedia safety lookup failed: {exc}")
-            try:
-                sds_links = fetch_sds_safety(safety_names) or {}
-            except Exception as exc:
-                sds_links = {}
-                self.log(f"SDS lookup failed: {exc}")
-            safety_text = self.format_safety_details(
-                hazard_statements, wikipedia_safety, sds_links
-            )
-            self.set_text_readonly(self.hazard_text, safety_text)
-            # Store current data
-            self.current_data = {
-                'name': preferred_name,
-                'cid': cid,
-                'cas': cas_number,
-                'formula': molecular_formula,
-                'molweight_value': molecular_weight_value,
-                'molweight_unit': 'g/mol',
-                'density_value': density_value,
-                'density_unit': density_unit,
-                'iupac': iupac_name,
-                'smiles': smiles,
-                'image': image_url,
-                'wikipedia_safety': wikipedia_safety,
-                'sds_links': sds_links,
-            }
-            # ---------- SAVE TO LOCAL CACHE ----------
-            key = self.normalize_key(preferred_name)
-            if key not in self.cache:
-                self.cache[key] = {
-                    "cid": cid,
-                    "name": preferred_name,
-                    "cas": cas_number,
-                    "formula": molecular_formula,
-                    "mw": molecular_weight_value,
-                    "mw_u": "g/mol",
-                    "dens": density_value,
-                    "dens_u": density_unit,
-                    "iupac": iupac_name,
-                    "smiles": smiles,
-                    "ghs": hazard_statements[:2] if hazard_statements else [],
-                    "wikipedia_safety": wikipedia_safety,
-                    "sds_links": sds_links,
-                    "img": image_url,
-                    "ts": int(time.time())
-                }
-                try:
-                    raw = json.dumps(
-                        self.cache,
-                        separators=(",", ":"),
-                        ensure_ascii=False
-                    ).encode("utf-8")
-                    with open(CACHE_FILE, "wb") as f:
-                        f.write(raw)
-                    with open(CACHE_SIG_FILE, "w") as sig:
-                        sig.write(self.compute_hash(raw))
-                    self.log("✓ Cached locally")
-                except:
-                    self.log("⚠ Failed to save cache")
-            self.last_searched_query = chemical_name
-            self.log(f"{'='*40}")
-            self.log(f"✓ Ready to save!")
-            self.log(f"{'='*40}\n")
-        except Exception as e:
-            self.search_in_progress = False
-            self.log_error("Error", str(e), f"Type: {type(e).__name__}")
-            messagebox.showerror("Error", f"Error: {str(e)}")
-        finally:
-            self.search_in_progress = False
-
-    def silent_refresh(self, key):
-        try:
-            # Quick online test
-            requests.get("https://pubchem.ncbi.nlm.nih.gov", timeout=2)
-            data = self.cache[key]
-            cid = data["cid"]
-            updated = False
-            if not data.get("smiles"):
-                data["smiles"] = self.fetch_smiles(cid)
-                updated = True
-            if not data.get("ghs"):
-                _, hazards = self.fetch_ghs_data(cid)
-                data["ghs"] = hazards[:2]
-                updated = True
-            if updated:
-                raw = json.dumps(
-                    self.cache,
-                    separators=(",", ":"),
-                    ensure_ascii=False
-                ).encode("utf-8")
-                with open(CACHE_FILE, "wb") as f:
-                    f.write(raw)
-                with open(CACHE_SIG_FILE, "w") as sig:
-                    sig.write(self.compute_hash(raw))
-        except:
-            pass
-
     def set_text_readonly(self, widget, value):
         widget.config(state="normal")
         widget.delete("1.0", tk.END)
         widget.insert("1.0", value)
         widget.config(state="disabled")
-
-    def fetch_molecular_weight(self, cid):
-        try:
-            url = f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/cid/{cid}/property/MolecularWeight/JSON"
-            response = requests.get(url, timeout=10)
-            if response.status_code == 200:
-                data = response.json()
-                mw_raw = data['PropertyTable']['Properties'][0]['MolecularWeight']
-                mw = float(mw_raw)
-                return mw, "g/mol"
-        except Exception as e:
-            self.log(f"⚠ MWT error: {str(e)}")
-        return None, None
 
     def add_to_excel(self):
         if not self.excel_file:
@@ -1763,7 +1171,216 @@ class PubChemScraperApp:
             messagebox.showerror("Error", f"Save failed: {str(e)}")
 
 
+class MasterSafetyApp(PubChemScraperApp):
+    """The original PubChem safety screen with the NFPA diamond added."""
+
+    NFPA_COLORS = {"H": "#168dcc", "F": "#ef2535", "R": "#ffd42a", "S": "#ffffff"}
+
+    def __init__(self, root):
+        super().__init__(root)
+        self._search_generation = 0
+        if isinstance(root, (tk.Tk, tk.Toplevel)):
+            root.title("MYRMC Chemical Safety")
+        self._create_nfpa_canvas()
+        self._position_hazard_children()
+        search_box = self.name_entry.master
+        self.wiki_open_button = tk.Button(
+            search_box, text="Open Wiki source", command=self.open_wikipedia_source,
+            state="disabled", font=("Arial", 9), padx=5,
+        )
+        self.wiki_open_button.pack(side="right", padx=(4, 0))
+
+    def _create_nfpa_canvas(self):
+        self.nfpa_canvas = tk.Canvas(
+            self.hazard_frame, width=156, height=140, bg="black", highlightthickness=0, bd=0
+        )
+        self.nfpa_canvas.place(relx=1.0, x=-4, y=0, anchor="ne")
+        self._draw_nfpa({})
+
+    def _position_hazard_children(self):
+        for child in self.hazard_frame.winfo_children():
+            if child is not self.nfpa_canvas:
+                child.pack_forget()
+                child.place(relx=0.32, rely=0.5, anchor="center", relwidth=0.62)
+
+    def _draw_nfpa(self, values):
+        canvas = self.nfpa_canvas
+        canvas.delete("all")
+        x, y, radius = 78, 59, 48
+        half = radius / 2
+        shapes = {
+            "H": (x-radius,y, x-half,y-half, x,y, x-half,y+half),
+            "F": (x,y-radius, x+half,y-half, x,y, x-half,y-half),
+            "R": (x+radius,y, x+half,y+half, x,y, x+half,y-half),
+            "S": (x,y+radius, x-half,y+half, x,y, x+half,y+half),
+        }
+        for key, points in shapes.items():
+            canvas.create_polygon(*points, fill=self.NFPA_COLORS[key], outline="#171717", width=2)
+        canvas.create_polygon(x,y-radius, x+radius,y, x,y+radius, x-radius,y,
+                              fill="", outline="#171717", width=2)
+        positions = {"H": (x-half,y), "F": (x,y-half), "R": (x+half,y), "S": (x,y+half)}
+        for key, (px, py) in positions.items():
+            canvas.create_text(px, py-5, text=key, fill="#111", font=("Segoe UI", 7, "bold"))
+            canvas.create_text(px, py+6, text=values.get(key) or "-", fill="#111", font=("Segoe UI", 10, "bold"))
+        canvas.create_text(x, 126, text="NFPA 704", fill="white", font=("Segoe UI", 8, "bold"))
+
+    @staticmethod
+    def _nfpa_values(value):
+        return {
+            match.group(1).upper(): match.group(2).strip()
+            for match in re.finditer(r"(?:^|[,;])\s*([HFRS])\s*:\s*([^,;]*)", value or "", re.I)
+        }
+
+    def clear_results(self):
+        super().clear_results()
+        self._search_generation += 1
+        self.search_in_progress = False
+        self.search_button.configure(state="normal")
+        if hasattr(self, "nfpa_canvas"):
+            self.nfpa_canvas.destroy()
+        self._create_nfpa_canvas()
+        self._position_hazard_children()
+        if hasattr(self, "wiki_open_button"):
+            self.wiki_open_button.configure(state="disabled")
+
+    def display_ghs_images(self, images, labels):
+        for child in self.hazard_frame.winfo_children():
+            if child is not self.nfpa_canvas:
+                child.destroy()
+        if not images:
+            label = tk.Label(self.hazard_frame, text="No GHS pictograms", bg="black", fg="gray")
+            label.place(relx=0.32, rely=0.5, anchor="center", relwidth=0.62)
+            return
+        container = tk.Frame(self.hazard_frame, bg="black")
+        container.place(relx=0.32, rely=0.5, anchor="center", relwidth=0.62)
+        for photo, label in zip(images, labels):
+            item = tk.Frame(container, bg="black")
+            item.pack(side="left", expand=True, padx=4, pady=4)
+            image_label = tk.Label(item, image=photo, bg="black")
+            image_label.image = photo
+            image_label.pack()
+            tk.Label(item, text=label, bg="black", fg="white", font=("Arial", 8, "bold"),
+                     wraplength=90).pack()
+
+    def search_chemical(self):
+        query = self.name_entry.get().strip()
+        if not query:
+            messagebox.showwarning("Input Error", "Please enter a chemical name")
+            return
+        if self.search_in_progress:
+            return
+        if time.time() - self.last_search_time < 1:
+            self.log("Please wait before searching again")
+            return
+
+        self.clear_results()
+        self.hide_suggestions()
+        self.search_in_progress = True
+        self.last_search_time = time.time()
+        self.search_button.configure(state="disabled")
+        self.log(f"Searching: {query}")
+        generation = self._search_generation
+        threading.Thread(
+            target=self._search_worker,
+            args=(query, generation),
+            daemon=True,
+        ).start()
+
+    def _search_worker(self, query, generation):
+        try:
+            result = self.engine.search(query)
+            structure_image, pictogram_images = self.engine.load_visuals(result)
+            payload = (query, result, structure_image, pictogram_images, None)
+        except Exception as exc:
+            payload = (query, None, None, [], exc)
+        try:
+            self.root.after(0, self._finish_search, generation, payload)
+        except (tk.TclError, RuntimeError):
+            pass
+
+    def _finish_search(self, generation, payload):
+        if generation != self._search_generation:
+            return
+        query, result, structure_image, pictogram_images, error = payload
+        self.search_in_progress = False
+        self.search_button.configure(state="normal")
+        if error:
+            self.log_error("Safety lookup", str(error))
+            messagebox.showerror("Safety lookup failed", str(error), parent=self.root)
+            return
+
+        ghs = result.get("ghs") or {}
+        wikipedia = result.get("wikipedia") or {}
+        sds = result.get("sds") or {}
+        self.title_var.set(result.get("name") or query)
+        self.cas_var.set(result.get("cas") or "Not available")
+        self.formula_var.set(result.get("formula") or "Not available")
+        self.molweight_var.set(f"{result.get('mw', 'Not available')} g/mol")
+        density = result.get("density")
+        self.density_var.set(
+            f"{density} {result.get('density_unit', '')}" if density is not None else "Not available"
+        )
+        self.set_text_readonly(self.iupac_text, result.get("iupac") or "Not available")
+        self.set_text_readonly(self.smiles_text, result.get("smiles") or "Not available")
+        self.current_data = {
+            "name": result.get("name") or query,
+            "cid": result.get("cid"),
+            "cas": result.get("cas") or "Not available",
+            "formula": result.get("formula") or "Not available",
+            "molweight_value": result.get("mw"),
+            "molweight_unit": "g/mol",
+            "density_value": density,
+            "density_unit": result.get("density_unit", ""),
+            "iupac": result.get("iupac") or "Not available",
+            "smiles": result.get("smiles") or "Not available",
+            "image": result.get("image", ""),
+            "wikipedia_safety": wikipedia,
+            "sds_links": sds,
+        }
+
+        if structure_image:
+            try:
+                image = Image.open(BytesIO(structure_image))
+                image.thumbnail((500, 320))
+                photo = ImageTk.PhotoImage(image)
+                self.image_label.config(image=photo, text="")
+                self.image_label.image = photo
+            except Exception:
+                self.image_label.config(text="Structure image unavailable", image="")
+
+        photos, labels = [], []
+        for image_bytes, label in pictogram_images:
+            try:
+                image = Image.open(BytesIO(image_bytes)).resize((100, 100), Image.Resampling.LANCZOS)
+                photos.append(ImageTk.PhotoImage(image))
+                labels.append(label)
+            except Exception:
+                continue
+        if result.get("ghs", {}).get("pictograms"):
+            self.display_ghs_images(photos, labels)
+
+        hazard_text = self.format_safety_details(ghs.get("statements", []), wikipedia, sds)
+        if ghs.get("signal_word"):
+            hazard_text += f"\n\nPubChem signal word: {ghs['signal_word']}"
+        if ghs.get("precautionary"):
+            hazard_text += "\nPubChem precautionary codes: " + ", ".join(ghs["precautionary"])
+        self.set_text_readonly(self.hazard_text, hazard_text)
+        self.wiki_open_button.configure(
+            state="normal" if wikipedia.get("source_url") else "disabled"
+        )
+        self._draw_nfpa(self._nfpa_values(wikipedia.get("NFPA 704", "")))
+        self.last_searched_query = query.lower()
+        self.log("Loaded from local cache" if result.get("from_cache") else "Safety data ready")
+    def open_wikipedia_source(self):
+        source = ((self.current_data or {}).get("wikipedia_safety") or {}).get("source_url")
+        if source:
+            webbrowser.open_new_tab(source)
+
+
 if __name__ == "__main__":
     root = tk.Tk()
-    PubChemScraperApp(root)
+    MasterSafetyApp(root)
     root.mainloop()
+
+
+

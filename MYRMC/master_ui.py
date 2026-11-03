@@ -5,14 +5,14 @@ try:
     from .stoichiometry_ui import create_stoichiometry_ui
     from .rmc_ui import create_rmc_ui
     from .draw import MoleculeEditor
-    from .help import create_calculator_help_page, create_draw_help_page
-    from .safety import create_safety_ui
+    from .help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
+    from .master_safety import MasterSafetyApp
 except ImportError:
     from stoichiometry_ui import create_stoichiometry_ui
     from rmc_ui import create_rmc_ui
     from draw import MoleculeEditor
-    from help import create_calculator_help_page, create_draw_help_page
-    from safety import create_safety_ui
+    from help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
+    from master_safety import MasterSafetyApp
 
 class MasterWindow(tk.Tk):
 
@@ -73,8 +73,11 @@ class MasterWindow(tk.Tk):
         self.safety_tabs = ttk.Notebook(self.safety_page)
         self.safety_tabs.pack(fill="both", expand=True)
         self.safety_content_page = ttk.Frame(self.safety_tabs)
+        self.safety_help_page = ttk.Frame(self.safety_tabs)
         self.safety_tabs.add(self.safety_content_page, text="Safety")
-        self.safety_ui = create_safety_ui(self.safety_content_page)
+        self.safety_tabs.add(self.safety_help_page, text="Help")
+        self.safety_ui = MasterSafetyApp(self.safety_content_page)
+        create_safety_help_page(self.safety_help_page)
 
         self.rmc_ui = create_rmc_ui(self.rmc_page)
         self.stoichiometry_ui = create_stoichiometry_ui(self.stoichiometry_page)

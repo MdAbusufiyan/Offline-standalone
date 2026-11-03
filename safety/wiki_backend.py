@@ -12,7 +12,7 @@ def WikiFetch(name):
     # Example: "AppName/1.0 (https://myapp.com; admin@myapp.com)"
     headers = {"User-Agent": "LabBuddy/1.0 (https://labbuddy.org; info@labbuddy.org)"}
 
-    response = requests.get(url, headers=headers)
+    response = requests.get(url, headers=headers, timeout=15)
     if response.status_code != 200:
         return None
 

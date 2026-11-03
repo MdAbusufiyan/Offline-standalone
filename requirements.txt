@@ -4,3 +4,5 @@ openpyxl>=3.1,<4
 tksheet
 openpyxl>=3.1,<4
 rdkit
+requests>=2.31,<3
+Pillow>=10,<13

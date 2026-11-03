@@ -138,6 +138,47 @@ def create_draw_help_page(parent):
             )
 
 
+def create_safety_help_page(parent):
+    """Build the Safety tab's search and data guide."""
+    _canvas, content = _scrollable_content(parent)
+    ttk.Label(content, text="Chemical Safety Guide", font=("Segoe UI", 20, "bold")).pack(
+        anchor="w", pady=(0, 6)
+    )
+    ttk.Label(
+        content,
+        text="How to search chemicals and read the reported hazard information.",
+        wraplength=900,
+        justify="left",
+    ).pack(anchor="w", pady=(0, 16))
+
+    sections = [
+        ("Search", [
+            "Enter a chemical name in the search box and choose a suggestion or start the search. The explorer also accepts CAS numbers and chemical names supported by PubChem.",
+            "Use Clear to remove the current result. Chemical properties are shown when PubChem provides them.",
+        ]),
+        ("Hazards and NFPA 704", [
+            "GHS pictograms and hazard statements come from PubChem when available. Wikipedia hazard details are shown when a matching safety profile is found.",
+            "The NFPA diamond shows health (H), flammability (F), reactivity (R), and special (S) ratings found in the safety profile. A dash means no value was found.",
+            "Open Wiki source opens the Wikipedia page used for the profile, when available.",
+        ]),
+        ("Safety Data Sheets", [
+            "SDS PDF links appear in the hazard details when available. Configure SERPER_API_KEY or SERPER_API_KEYS to enable SDS searches.",
+            "Confirm handling requirements against the current supplier SDS and your organization's procedures. Public safety data may be incomplete or out of date.",
+        ]),
+        ("Save and cached data", [
+            "Save adds the displayed chemical properties to the selected Excel file. Use Open Log File to create a workbook or load an existing one.",
+            "When offline, results may load from the local cache and may be older than current online sources.",
+        ]),
+    ]
+    for heading, bullets in sections:
+        section = ttk.LabelFrame(content, text=heading, padding=12)
+        section.pack(fill="x", expand=True, pady=(0, 14))
+        for item in bullets:
+            ttk.Label(section, text=f"• {item}", wraplength=950, justify="left").pack(
+                anchor="w", fill="x", pady=4
+            )
+
+
 def _add_help_section(parent, title, headers, descriptions):
     section = ttk.LabelFrame(parent, text=title, padding=12)
     section.pack(fill="x", expand=True, pady=(0, 16))

@@ -15,6 +15,15 @@ import re
 from openpyxl.utils import get_column_letter
 import hashlib
 
+# Load the repository's safety package before MYRMC/safety.py can shadow it
+# when this file is launched directly.
+REPO_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if REPO_DIR in sys.path:
+    sys.path.remove(REPO_DIR)
+sys.path.insert(0, REPO_DIR)
+
+from safety.safety import fetch_sds_safety, fetch_wikipedia_safety
+
 
 def get_app_data_dir():
     base = os.getenv("LOCALAPPDATA") or os.path.expanduser("~")
@@ -57,13 +66,15 @@ class PubChemScraperApp:
 
     def __init__(self, root):
         self.root = root
-        self.root.title("LAB Buddy")
-        self.root.geometry("1050x750")
-        self.root.minsize(1350, 750)
-        self.root.state("zoomed")
-        self.root.protocol("WM_DELETE_WINDOW", self.on_close)
+        if isinstance(root, (tk.Tk, tk.Toplevel)):
+            root.title("LAB Buddy")
+            root.geometry("1050x750")
+            root.minsize(1350, 750)
+            root.state("zoomed")
+            root.protocol("WM_DELETE_WINDOW", self.on_close)
         try:
-            self.root.iconbitmap(resource_path("ico.ico"))
+            if isinstance(root, (tk.Tk, tk.Toplevel)):
+                root.iconbitmap(resource_path("ico.ico"))
         except Exception:
             pass
         self.excel_file = None
@@ -1366,7 +1377,33 @@ class PubChemScraperApp:
             "iupac": cached.get("iupac"),
             "smiles": cached.get("smiles"),
             "image": cached.get("img"),
+            "wikipedia_safety": cached.get("wikipedia_safety"),
+            "sds_links": cached.get("sds_links", {}),
         }
+
+    def format_safety_details(self, ghs_statements, wikipedia_safety, sds_links):
+        """Build the existing hazard panel text from all available sources."""
+        lines = []
+        if ghs_statements:
+            lines.extend(f"{i}. {statement}" for i, statement in enumerate(ghs_statements[:5], 1))
+        else:
+            lines.append("No GHS hazard statements available")
+
+        if wikipedia_safety:
+            lines.extend(("", "Wikipedia safety"))
+            for field in ("Main hazards", "Signal word", "Hazard statements",
+                          "Precautionary statements", "NFPA 704"):
+                value = wikipedia_safety.get(field)
+                if value and value.lower() != "not found":
+                    lines.append(f"{field}: {value}")
+            source = wikipedia_safety.get("source_url")
+            if source:
+                lines.append(f"Source: {source}")
+
+        links = [url for url in (sds_links or {}).values() if url]
+        if links:
+            lines.extend(("", "Safety Data Sheets (PDF)", *links))
+        return "\n".join(lines)
 
     def search_chemical(self):
         raw_query = self.name_entry.get().strip()
@@ -1418,13 +1455,15 @@ class PubChemScraperApp:
             self.set_text_readonly(self.smiles_text, cd["smiles"])
             self.hazard_text.delete(1.0, tk.END)
             cached_ghs = self.cache.get(cache_key, {}).get("ghs", [])
-            if cached_ghs:
-                text = ""
-                for i, stmt in enumerate(cached_ghs, 1):
-                    text += f"{i}. {stmt}\n"
-                self.set_text_readonly(self.hazard_text, text)
-            else:
-                self.set_text_readonly(self.hazard_text, "No hazard data (cached)")
+            cached_record = self.cache.get(cache_key, {})
+            self.set_text_readonly(
+                self.hazard_text,
+                self.format_safety_details(
+                    cached_ghs,
+                    cached_record.get("wikipedia_safety"),
+                    cached_record.get("sds_links", {}),
+                ) + "\n\n(Loaded from cache; online safety data may be newer.)"
+            )
 
             def load_cached_image():
                 try:
@@ -1542,14 +1581,23 @@ class PubChemScraperApp:
                 if images:
                     self.display_ghs_images(images, labels)
                     self.log(f"✓ GHS: {len(images)} pictogram(s)")
-            if hazard_statements:
-                text = ""
-                for idx, statement in enumerate(hazard_statements[:5], 1):
-                    text += f"{idx}. {statement}\n"
-                self.set_text_readonly(self.hazard_text, text)
-            else:
-                self.hazard_text.delete(1.0, tk.END)
-                self.hazard_text.insert(tk.END, "No hazards available")
+            safety_names = list(dict.fromkeys(
+                name for name in (preferred_name, raw_query, iupac_name) if name
+            ))
+            try:
+                wikipedia_safety = fetch_wikipedia_safety(safety_names)
+            except Exception as exc:
+                wikipedia_safety = None
+                self.log(f"Wikipedia safety lookup failed: {exc}")
+            try:
+                sds_links = fetch_sds_safety(safety_names) or {}
+            except Exception as exc:
+                sds_links = {}
+                self.log(f"SDS lookup failed: {exc}")
+            safety_text = self.format_safety_details(
+                hazard_statements, wikipedia_safety, sds_links
+            )
+            self.set_text_readonly(self.hazard_text, safety_text)
             # Store current data
             self.current_data = {
                 'name': preferred_name,
@@ -1562,7 +1610,9 @@ class PubChemScraperApp:
                 'density_unit': density_unit,
                 'iupac': iupac_name,
                 'smiles': smiles,
-                'image': image_url
+                'image': image_url,
+                'wikipedia_safety': wikipedia_safety,
+                'sds_links': sds_links,
             }
             # ---------- SAVE TO LOCAL CACHE ----------
             key = self.normalize_key(preferred_name)
@@ -1579,6 +1629,8 @@ class PubChemScraperApp:
                     "iupac": iupac_name,
                     "smiles": smiles,
                     "ghs": hazard_statements[:2] if hazard_statements else [],
+                    "wikipedia_safety": wikipedia_safety,
+                    "sds_links": sds_links,
                     "img": image_url,
                     "ts": int(time.time())
                 }

@@ -2,6 +2,7 @@
 
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
+import math
 
 from tksheet import Sheet
 
@@ -64,7 +65,7 @@ class StoichiometryUI(ttk.Frame):
     OUTPUT_COLUMNS = {15, 16, 17}
 
     def __init__(self, parent):
-        super().__init__(parent, padding=18)
+        super().__init__(parent)
         self.pack(fill="both", expand=True)
         self.project_vars = {}
         self.create_main_layout()
@@ -93,14 +94,15 @@ class StoichiometryUI(ttk.Frame):
 
         button_frame = ttk.Frame(recipe_frame)
         button_frame.pack(side="top", anchor="nw", fill="x")
+
+        self.create_button(main_frame,"Calculate Stoichiometry", self.calculate_rows)
         self.create_button(button_frame, "Export Excel Report", self.export_report)
         self.create_button(button_frame, "Export Excel Template", self.export_template)
         self.create_button(button_frame, "Import Excel", self.import_workbook)
         self.create_button(button_frame, "New Project", self.start_new_project)
-        self.create_button(button_frame, "Calculate Stoichiometry", self.calculate_rows)
         self.create_button(button_frame, "Delete Selected", self.delete_rows)
         self.create_button(button_frame, "Add Row +", self.add_row)
-
+        
         empty_rows = [[""] * len(self.HEADERS) for _ in range(16)]
         self.stoich_sheet = Sheet(
             recipe_frame, data=empty_rows, height=300, theme="light blue"
@@ -120,6 +122,7 @@ class StoichiometryUI(ttk.Frame):
             "rc_insert_row", "rc_delete_row", "copy", "cut", "paste", "delete",
             "undo", "edit_cell",
         )
+        self.stoich_sheet.edit_validation(self.validate_numeric_input)
 
         widths = [
             150, 115, 180, 110, 120, 125, 135, 90, 100, 95,
@@ -134,13 +137,7 @@ class StoichiometryUI(ttk.Frame):
             self.update_row_editability(row_index=row_index, calculation_type="")
 
         self.stoich_sheet.pack(fill="both", expand=True)
-
-        ttk.Label(
-            recipe_frame,
-            text="Choose a calculation type for each row. Enter values in the enabled cells, then select Calculate Stoichiometry.",
-            foreground="#475467",
-        ).pack(anchor="w", pady=(7, 0))
-
+        
     def create_project_details(self, parent):
         frame = ttk.LabelFrame(parent, text="Project Details", padding=12)
         frame.pack(fill="x", pady=(18, 12))
@@ -306,9 +303,9 @@ class StoichiometryUI(ttk.Frame):
     # TABLE ACTIONS
     # -------------------------------------------------
 
-    def create_button(self, parent, text, command):
+    def create_button(self, parent, text, command, side="right", anchor=None):
         ttk.Button(parent, text=text, command=command).pack(
-            side="right", padx=2, pady=2
+            side=side, anchor=anchor, padx=2, pady=2
         )
 
     def add_row(self):
@@ -332,14 +329,32 @@ class StoichiometryUI(ttk.Frame):
     # -------------------------------------------------
 
     @staticmethod
+    def validate_numeric_input(event):
+        """Reject non-numeric edits in the stoichiometry input columns."""
+        if event.loc[1] not in range(3, 15):
+            return event.value
+
+        value = "" if event.value is None else str(event.value).strip()
+        if not value:
+            return ""
+        try:
+            number = float(value)
+        except ValueError:
+            return None
+        return number if math.isfinite(number) else None
+
+    @staticmethod
     def read_number(row, column, label, row_number):
         value = "" if row[column] is None else str(row[column]).strip()
         if not value:
             raise ValueError(f"Row {row_number}: {label} is required.")
         try:
-            return float(value)
+            number = float(value)
         except ValueError as error:
             raise ValueError(f"Row {row_number}: {label} must be a number.") from error
+        if not math.isfinite(number):
+            raise ValueError(f"Row {row_number}: {label} must be a finite number.")
+        return number
 
     def calculate_row(self, row, row_index):
         kind = str(row[2] or "").strip().upper()
@@ -395,22 +410,35 @@ class StoichiometryUI(ttk.Frame):
         selected = self.stoich_sheet.get_selected_rows(get_cells_as_rows=True)
         rows = sorted(selected) if selected else range(len(sheet_data))
 
+        # Clear previous results for the rows being recalculated so an error
+        # cannot leave old values looking like a successful calculation.
         for row_index in rows:
             row = sheet_data[row_index]
             if not any(value is not None and str(value).strip() for value in row[:15]):
                 continue
-            try:
-                outputs = self.calculate_row(row, row_index)
-            except (ValueError, TypeError, ZeroDivisionError, OverflowError) as error:
-                messagebox.showerror("Stoichiometry Calculation Error", str(error), parent=self)
-                return
 
             for column in self.OUTPUT_COLUMNS:
                 self.stoich_sheet.set_cell_data(row_index, column, "", redraw=False)
+
+            try:
+                outputs = self.calculate_row(row, row_index)
+            except (ValueError, TypeError, ZeroDivisionError, OverflowError) as error:
+                messagebox.showerror(
+                    "Stoichiometry Calculation Error",
+                    str(error),
+                    parent=self,
+                )
+                return
+
             for column, value in outputs.items():
                 self.stoich_sheet.set_cell_data(row_index, column, f"{value:.6g}", redraw=False)
 
         self.stoich_sheet.refresh()
+
+
+def create_stoichiometry_ui(parent):
+    """Build and return the stoichiometry interface inside ``parent``."""
+    return StoichiometryUI(parent)
 
 
 if __name__ == "__main__":
@@ -418,5 +446,5 @@ if __name__ == "__main__":
     app.title("Stoichiometry Calculator")
     app.geometry("1250x720")
     app.minsize(1000, 600)
-    StoichiometryUI(app)
+    create_stoichiometry_ui(app)
     app.mainloop()

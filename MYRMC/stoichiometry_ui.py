@@ -100,7 +100,7 @@ class StoichiometryUI(ttk.Frame):
         self.create_button(button_frame, "Export Excel Template", self.export_template)
         self.create_button(button_frame, "Import Excel", self.import_workbook)
         self.create_button(button_frame, "New Project", self.start_new_project)
-        self.create_button(button_frame, "Delete Selected", self.delete_rows)
+        self.create_button(button_frame, "Delete Selected Row", self.delete_rows)
         self.create_button(button_frame, "Add Row +", self.add_row)
         
         empty_rows = [[""] * len(self.HEADERS) for _ in range(16)]

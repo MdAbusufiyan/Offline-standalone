@@ -5,12 +5,12 @@ from tkinter import ttk
 
 try:
     from .stoichiometry_ui import create_stoichiometry_ui
-    from .ui import create_rmc_ui
+    from .rmc_ui import create_rmc_ui
     from .spreadsheet_io import TABLE_HEADERS
     from .stoichiometry_ui import StoichiometryUI
 except ImportError:
     from stoichiometry_ui import create_stoichiometry_ui
-    from ui import create_rmc_ui
+    from rmc_ui import create_rmc_ui
     from spreadsheet_io import TABLE_HEADERS
     from stoichiometry_ui import StoichiometryUI
 

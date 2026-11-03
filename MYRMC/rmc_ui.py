@@ -5,10 +5,10 @@ from tkinter import messagebox
 from tkinter import filedialog
 import math
 try:
-    from .math_engine import RMCProject, RMCRow, calculate_rmc
+    from .rmc_math_engine import RMCProject, RMCRow, calculate_rmc
     from .spreadsheet_io import (TABLE_HEADERS, export_excel_template, import_excel_template, export_excel_report, get_excel_filename)
 except ImportError:
-    from math_engine import RMCProject, RMCRow, calculate_rmc
+    from rmc_math_engine import RMCProject, RMCRow, calculate_rmc
     from spreadsheet_io import (TABLE_HEADERS, export_excel_template, import_excel_template, export_excel_report, get_excel_filename)
 
 def create_rmc_ui(parent):
@@ -638,7 +638,7 @@ def create_rmc_ui(parent):
             )
 
         return project, source_row_indexes
-    # connecting the math_engine
+    # connecting the rmc_math_engine
 
     def display_number(value, decimal_places=4):
 
@@ -887,6 +887,19 @@ def create_rmc_ui(parent):
         button.pack(side="right", padx=2, pady=2)
         return button
 
+    def delete_selected_rows():
+        selected_rows = recipe_sheet.get_selected_rows(get_cells_as_rows=True)
+        if not selected_rows:
+            messagebox.showinfo(
+                "Delete Rows",
+                "Please select one or more rows or cells.",
+                parent=root,
+            )
+            return
+
+        recipe_sheet.del_rows(sorted(selected_rows), data_indexes=False)
+        recipe_sheet.refresh()
+
     button_frame = ttk.Frame(recipe_frame)
     button_frame.pack(side="top" , anchor="nw", fill="x")
 
@@ -896,6 +909,7 @@ def create_rmc_ui(parent):
     template_button = create_button(button_frame, "Export Excel Template", save_excel_template)
     import_button = create_button(button_frame, "Import Excel Template", load_excel_template)
     add_row_button = create_button(button_frame, "Add Row +", lambda:recipe_sheet.insert_row())
+    delete_selected_button = create_button(button_frame, "Delete Selected Row", delete_selected_rows)
 
     recipe_sheet.pack( 
         fill="both",

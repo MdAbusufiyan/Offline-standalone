@@ -6,11 +6,13 @@ try:
     from .rmc_ui import create_rmc_ui
     from .draw import MoleculeEditor
     from .help import create_calculator_help_page, create_draw_help_page
+    from .safety import create_safety_ui
 except ImportError:
     from stoichiometry_ui import create_stoichiometry_ui
     from rmc_ui import create_rmc_ui
     from draw import MoleculeEditor
     from help import create_calculator_help_page, create_draw_help_page
+    from safety import create_safety_ui
 
 class MasterWindow(tk.Tk):
 
@@ -45,8 +47,10 @@ class MasterWindow(tk.Tk):
 
         self.calculator_page = ttk.Frame(self.workspace_tabs)
         self.drawing_page = ttk.Frame(self.workspace_tabs)
+        self.safety_page = ttk.Frame(self.workspace_tabs)
         self.workspace_tabs.add(self.calculator_page, text="Calculator")
         self.workspace_tabs.add(self.drawing_page, text="Atom Draw")
+        self.workspace_tabs.add(self.safety_page, text="Safety")
 
         self.calculator_tabs = ttk.Notebook(self.calculator_page)
         self.calculator_tabs.pack(fill="both", expand=True)
@@ -65,6 +69,12 @@ class MasterWindow(tk.Tk):
         self.drawing_help_page = ttk.Frame(self.drawing_tabs)
         self.drawing_tabs.add(self.drawing_editor_page, text="Draw")
         self.drawing_tabs.add(self.drawing_help_page, text="Help")
+
+        self.safety_tabs = ttk.Notebook(self.safety_page)
+        self.safety_tabs.pack(fill="both", expand=True)
+        self.safety_content_page = ttk.Frame(self.safety_tabs)
+        self.safety_tabs.add(self.safety_content_page, text="Safety")
+        self.safety_ui = create_safety_ui(self.safety_content_page)
 
         self.rmc_ui = create_rmc_ui(self.rmc_page)
         self.stoichiometry_ui = create_stoichiometry_ui(self.stoichiometry_page)

@@ -3,18 +3,28 @@ import tkinter as tk
 from tkinter import ttk
 
 try:
+    from .about import create_about_page
     from .stoichiometry_ui import create_stoichiometry_ui
     from .flow_ui import create_flow_ui
     from .rmc_ui import create_rmc_ui
     from .draw import MoleculeEditor
-    from .help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
+    from .help import (
+        create_calculator_help_page,
+        create_draw_help_page,
+        create_safety_help_page,
+    )
     from .safety_search import MasterSafetyApp
 except ImportError:
+    from about import create_about_page
     from stoichiometry_ui import create_stoichiometry_ui
     from flow_ui import create_flow_ui
     from rmc_ui import create_rmc_ui
     from draw import MoleculeEditor
-    from help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
+    from help import (
+        create_calculator_help_page,
+        create_draw_help_page,
+        create_safety_help_page,
+    )
     from safety_search import MasterSafetyApp
 
 class MasterWindow(tk.Tk):
@@ -58,9 +68,12 @@ class MasterWindow(tk.Tk):
         self.calculator_page = ttk.Frame(self.workspace_tabs)
         self.drawing_page = ttk.Frame(self.workspace_tabs)
         self.safety_page = ttk.Frame(self.workspace_tabs)
+        self.about_page = ttk.Frame(self.workspace_tabs)
         self.workspace_tabs.add(self.calculator_page, text="Calculator")
         self.workspace_tabs.add(self.drawing_page, text="Atom Draw")
         self.workspace_tabs.add(self.safety_page, text="Safety")
+        self.workspace_tabs.add(self.about_page, text="About")
+        create_about_page(self.about_page)
 
         self.calculator_tabs = ttk.Notebook(self.calculator_page)
         self.calculator_tabs.pack(fill="both", expand=True)

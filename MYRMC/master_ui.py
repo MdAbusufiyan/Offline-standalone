@@ -3,12 +3,14 @@ from tkinter import ttk
 
 try:
     from .stoichiometry_ui import create_stoichiometry_ui
+    from .flow_ui import create_flow_ui
     from .rmc_ui import create_rmc_ui
     from .draw import MoleculeEditor
     from .help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
     from .safety_search import MasterSafetyApp
 except ImportError:
     from stoichiometry_ui import create_stoichiometry_ui
+    from flow_ui import create_flow_ui
     from rmc_ui import create_rmc_ui
     from draw import MoleculeEditor
     from help import create_calculator_help_page, create_draw_help_page, create_safety_help_page
@@ -64,9 +66,11 @@ class MasterWindow(tk.Tk):
         # The calculator tools live one level below the main workspace tabs.
         self.rmc_page = ttk.Frame(self.calculator_tabs)
         self.stoichiometry_page = ttk.Frame(self.calculator_tabs)
+        self.flow_page = ttk.Frame(self.calculator_tabs)
         self.help_page = ttk.Frame(self.calculator_tabs)
         self.calculator_tabs.add(self.rmc_page, text="RMC Calculator")
         self.calculator_tabs.add(self.stoichiometry_page, text="Stoichiometry")
+        self.calculator_tabs.add(self.flow_page, text="Flow Chemistry")
         self.calculator_tabs.add(self.help_page, text="Help")
 
         self.drawing_tabs = ttk.Notebook(self.drawing_page)
@@ -87,6 +91,7 @@ class MasterWindow(tk.Tk):
 
         self.rmc_ui = create_rmc_ui(self.rmc_page)
         self.stoichiometry_ui = create_stoichiometry_ui(self.stoichiometry_page)
+        self.flow_ui = create_flow_ui(self.flow_page)
         self.drawing_ui = MoleculeEditor(self.drawing_editor_page)
         self.create_draw_help_page()
         create_calculator_help_page(self.help_page)

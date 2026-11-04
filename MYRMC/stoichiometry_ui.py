@@ -1,8 +1,7 @@
-"""Stoichiometry table UI. Calculations are provided by stoichiometry_engine."""
-
+import math
+import re
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
-import math
 
 from tksheet import Sheet
 
@@ -17,452 +16,366 @@ except ImportError:
 class StoichiometryUI(ttk.Frame):
 
     HEADERS = [
-        "Chemical Name",
-        "CAS No.",
-        "Calculation Type",
-        "Base Qty (g)",
-        "Base Moles (mol)",
-        "Base MW (g/mol)",
-        "Reagent MW (g/mol)",
-        "Equivalent",
-        "Strength (%)",
-        "Mass (g)",
-        "Density (g/mL)",
-        "Pure Density (g/mL)",
-        "Solution Density (g/mL)",
-        "Concentration (M/N)",
-        "N-Factor",
-        "Required Moles (mol)",
-        "Required Mass (g)",
-        "Volume (mL)",
+        "Chemical Name", "CAS No.", "Role", "Dosing Mode",
+        "Equiv / Solvent Factor (mL/g)", "MW (g/mol)", "KSM Mass (g)",
+        "KSM Assay (%)", "Strength (% w/w)", "Density (g/mL)",
+        "Molarity (mol/L)", "Normality (eq/L)", "N-Factor (eq/mol)",
+        "Solvent Mass Basis (weighed/active)", "Required Moles (mol)", "Active Mass (g)",
+        "Supplied Mass (g)", "Volume (mL)",
     ]
-
-    CALCULATION_TYPES = [
-        "MOLES",
-        "ASSAY CORRECTED MASS",
-        "STOICHIOMETRIC MOLES",
-        "REAGENT REQUIREMENT",
-        "REAGENT MASS",
-        "LIQUID VOLUME",
-        "PREPARED SOLVENT VOLUME",
-        "MOLARITY VOLUME",
-        "NORMALITY VOLUME",
-    ]
-
-    # Input columns that apply to each calculation type.
-    EDITABLE_COLUMNS = {
-        "MOLES": {9, 5},
-        "ASSAY CORRECTED MASS": {9, 8},
-        "STOICHIOMETRIC MOLES": {4, 7},
-        "REAGENT REQUIREMENT": {3, 5, 6, 7, 8},
-        "REAGENT MASS": {4, 6, 8},
-        "LIQUID VOLUME": {9, 10},
-        "PREPARED SOLVENT VOLUME": {3, 7, 8, 11, 12},
-        "MOLARITY VOLUME": {4, 13},
-        "NORMALITY VOLUME": {4, 13, 14},
+    ROLES = ["KSM", "Reagent", "Solvent", "Catalyst", "Additive"]
+    DOSING_MODES = ["mass", "molarity", "normality"]
+    OUTPUT_COLUMNS = (14, 15, 16, 17)
+    NUMERIC_COLUMNS = range(4, 13)
+    PERCENT_COLUMNS = (7, 8)          # must be in (0, 100]
+    COLUMN_MAP = {
+        "name": 0, "role": 2, "dosing_mode": 3, "equiv": 4,
+        "mw": 5, "qty_g": 6, "assay_percent": 7,
+        "strength_percent": 8, "density_g_ml": 9, "molarity": 10,
+        "normality": 11, "n_factor": 12, "solvent_mass_basis": 13,
     }
+    # Editable input columns for each role / dosing mode
+    ALWAYS = {0, 1, 2}
+    KSM_COLS = {5, 6, 7, 9}
+    SOLVENT_COLS = {4, 13}
+    MODE_COLS = {"mass": {5, 8, 9}, "molarity": {10}, "normality": {11, 12}}
 
-    OUTPUT_COLUMNS = {15, 16, 17}
+    LOCKED = {"bg": "#EEF2F7", "fg": "#344054"}
+    ERROR = {"bg": "#FDE2E2", "fg": "#9B1C1C"}
+    START_ROWS = 16
 
     def __init__(self, parent):
         super().__init__(parent)
         self.pack(fill="both", expand=True)
         self.project_vars = {}
+        self.status = tk.StringVar(value="Ready.")
+        self.error_rows = []
         self.create_main_layout()
 
-    # -------------------------------------------------
-    # MAIN LAYOUT
-    # -------------------------------------------------
+    # ---------------- layout ----------------
 
     def create_main_layout(self):
-        main_frame = ttk.Frame(self, padding=20)
-        main_frame.pack(fill="both", expand=True)
+        main = ttk.Frame(self, padding=20)
+        main.pack(fill="both", expand=True)
+
+        ttk.Label(main, text="Stoichiometry Calculator",
+                  font=("Segoe UI", 20, "bold")).pack(anchor="w")
+        ttk.Separator(main).pack(fill="x")
+
+        self.create_project_details(main)
+
+        frame = ttk.LabelFrame(main, text="Stoichiometry Table", padding=10)
+        frame.pack(fill="both", expand=True, pady=(18, 0))
+
+        bar = ttk.Frame(frame)
+        bar.pack(fill="x")
+        for text, cmd in [
+            ("Calculate Stoichiometry", self.calculate_rows),
+            ("Export Excel Report", self.export_report),
+            ("Export Excel Template", self.export_template),
+            ("Import Excel", self.import_workbook),
+            ("New Project", self.start_new_project),
+            ("Delete Selected Row", self.delete_rows),
+            ("Add Row +", self.add_row),
+        ]:
+            ttk.Button(bar, text=text, command=cmd).pack(side="right", padx=2, pady=2)
 
         ttk.Label(
-            main_frame, text="Stoichiometry Calculator", font=("Segoe UI", 20, "bold")
-        ).pack(anchor="w")
-        # ttk.Label(
-        #     main_frame,
-        #     text="Scientific Process Planning and Raw Material Costing",
-        # ).pack(anchor="w", pady=(4, 16))
-        ttk.Separator(main_frame, orient="horizontal").pack(fill="x")
+            frame,
+            text="Enter one KSM row. Percentages are w/w. Solvent factor is mL/g of KSM. "
+                 "Grey cells are not used for the selected role / dosing mode.",
+        ).pack(anchor="w", pady=(4, 8))
 
-        self.create_project_details(main_frame)
-
-        recipe_frame = ttk.LabelFrame(main_frame, text="Stoichiometry Table", padding=10)
-        recipe_frame.pack(fill="both", expand=True, pady=(18, 0))
-
-        button_frame = ttk.Frame(recipe_frame)
-        button_frame.pack(side="top", anchor="nw", fill="x")
-
-        self.create_button(main_frame,"Calculate Stoichiometry", self.calculate_rows)
-        self.create_button(button_frame, "Export Excel Report", self.export_report)
-        self.create_button(button_frame, "Export Excel Template", self.export_template)
-        self.create_button(button_frame, "Import Excel", self.import_workbook)
-        self.create_button(button_frame, "New Project", self.start_new_project)
-        self.create_button(button_frame, "Delete Selected Row", self.delete_rows)
-        self.create_button(button_frame, "Add Row +", self.add_row)
-        
-        empty_rows = [[""] * len(self.HEADERS) for _ in range(16)]
-        self.stoich_sheet = Sheet(
-            recipe_frame, data=empty_rows, height=300, theme="light blue"
-        )
-        self.stoich_sheet.headers(self.HEADERS)
-        self.stoich_sheet.dropdown(
-            "C",
-            values=self.CALCULATION_TYPES,
-            set_value="",
-            state="readonly",
-            validate_input=True,
-        )
-        self.stoich_sheet.extra_bindings("end_edit_cell", self.update_row_editability)
-        self.stoich_sheet.enable_bindings(
+        self.sheet = Sheet(frame, data=self.blank_rows(), height=300, theme="light blue")
+        self.sheet.headers(self.HEADERS)
+        self.sheet.dropdown("C", values=self.ROLES, set_value="",
+                            state="readonly", validate_input=True)
+        self.sheet.dropdown("D", values=self.DOSING_MODES, set_value="", state="readonly")
+        self.sheet.dropdown("N", values=["weighed", "active"], set_value="",
+                            state="readonly")
+        self.sheet.extra_bindings("end_edit_cell", self.on_cell_edited)
+        self.sheet.enable_bindings(
             "single_select", "drag_select", "select_all", "column_width_resize",
             "double_click_column_resize", "arrowkeys", "right_click_popup_menu",
             "rc_insert_row", "rc_delete_row", "copy", "cut", "paste", "delete",
             "undo", "edit_cell",
         )
-        self.stoich_sheet.edit_validation(self.validate_numeric_input)
+        self.sheet.edit_validation(self.validate_input)
 
-        widths = [
-            150, 115, 180, 110, 120, 125, 135, 90, 100, 95,
-            115, 135, 145, 135, 95, 130, 125, 105,
-        ]
+        widths = [150, 100, 95, 105, 175, 100, 110, 105, 115,
+                  110, 115, 115, 115, 125, 130, 120, 125, 105]
         for column, width in enumerate(widths):
-            self.stoich_sheet.column_width(column, width)
-        self.stoich_sheet.default_header_height(42)
-        self.stoich_sheet.default_row_height(28)
+            self.sheet.column_width(column, width)
+        self.sheet.default_header_height(54)
+        self.sheet.default_row_height(28)
+        self.refresh_all_rows()
+        self.sheet.pack(fill="both", expand=True)
 
-        for row_index in range(len(empty_rows)):
-            self.update_row_editability(row_index=row_index, calculation_type="")
+        ttk.Label(main, textvariable=self.status, anchor="w").pack(fill="x", pady=(8, 0))
 
-        self.stoich_sheet.pack(fill="both", expand=True)
-        
     def create_project_details(self, parent):
         frame = ttk.LabelFrame(parent, text="Project Details", padding=12)
         frame.pack(fill="x", pady=(18, 12))
         frame.columnconfigure(1, weight=1)
         frame.columnconfigure(3, weight=1)
+        for name, row, col in [("Project Name", 0, 0), ("Customer", 0, 2),
+                               ("Prepared By", 1, 0), ("Project Date", 1, 2)]:
+            var = tk.StringVar()
+            self.project_vars[name] = var
+            ttk.Label(frame, text=f"{name}:").grid(row=row, column=col, sticky="w",
+                                                   padx=(0, 10), pady=6)
+            ttk.Entry(frame, textvariable=var).grid(
+                row=row, column=col + 1, sticky="ew", pady=6,
+                padx=(0, 22) if col == 0 else 0)
 
-        fields = [
-            ("Project Name", 0, 0),
-            ("Customer", 0, 2),
-            ("Prepared By", 1, 0),
-            ("Project Date", 1, 2),
-        ]
-        for name, row, column in fields:
-            variable = tk.StringVar()
-            self.project_vars[name] = variable
-            ttk.Label(frame, text=f"{name}:").grid(
-                row=row, column=column, sticky="w", padx=(0, 10), pady=6
-            )
-            ttk.Entry(frame, textvariable=variable).grid(
-                row=row,
-                column=column + 1,
-                sticky="ew",
-                padx=(0, 22) if column == 0 else (0, 0),
-                pady=6,
-            )
+    # ---------------- helpers ----------------
 
-    # -------------------------------------------------
-    # SPREADSHEET WORKFLOW
-    # -------------------------------------------------
-
-    def get_project_details(self):
-        return {name: variable.get().strip() for name, variable in self.project_vars.items()}
-
-    def validate_project_details_for_export(self):
-        details = self.get_project_details()
-        missing = [name for name, value in details.items() if not value]
-        if missing:
-            messagebox.showerror(
-                "Project Details Required",
-                "Complete these Project Details before exporting:\n\n"
-                + "\n".join(missing),
-                parent=self,
-            )
-            return False
-        return True
-
-    def has_project_data(self):
-        return any(value for value in self.get_project_details().values()) or any(
-            value is not None and str(value).strip()
-            for row in self.stoich_sheet.data
-            for value in row
-        )
-
-    def workbook_path(self, title, default_name):
-        project_name = self.project_vars["Project Name"].get().strip()
-        initial_name = spreadsheet_io.get_excel_filename(project_name, default_name)
-        return filedialog.asksaveasfilename(
-            title=title,
-            defaultextension=".xlsx",
-            initialfile=initial_name,
-            filetypes=[("Excel Workbook", "*.xlsx")],
-        )
-
-    def export_template(self):
-        if not self.validate_project_details_for_export():
-            return False
-        path = self.workbook_path("Export Stoichiometry Template", "Stoichiometry_Template")
-        if not path:
-            return False
-        try:
-            spreadsheet_io.export_stoichiometry_template(
-                path, self.get_project_details(), self.HEADERS
-            )
-            return True
-        except (OSError, ValueError, TypeError) as error:
-            messagebox.showerror("Excel Export Error", str(error), parent=self)
-            return False
-
-    def export_report(self):
-        if not self.validate_project_details_for_export():
-            return False
-        path = self.workbook_path("Export Stoichiometry Report", "Stoichiometry_Report")
-        if not path:
-            return False
-        try:
-            spreadsheet_io.export_stoichiometry_report(
-                path,
-                self.get_project_details(),
-                self.HEADERS,
-                self.stoich_sheet.data,
-            )
-            return True
-        except (OSError, ValueError, TypeError) as error:
-            messagebox.showerror("Excel Export Error", str(error), parent=self)
-            return False
-
-    def import_workbook(self):
-        path = filedialog.askopenfilename(
-            title="Import Stoichiometry Workbook",
-            filetypes=[("Excel Workbook", "*.xlsx")],
-        )
-        if not path:
-            return
-
-        try:
-            project_values, rows = spreadsheet_io.import_stoichiometry_workbook(
-                path, self.HEADERS, self.OUTPUT_COLUMNS
-            )
-            self.stoich_sheet.set_sheet_data(
-                rows, reset_col_positions=False, reset_row_positions=False
-            )
-            for name, variable in self.project_vars.items():
-                variable.set(project_values.get(name, ""))
-            for row_index, row in enumerate(rows):
-                self.update_row_editability(
-                    row_index=row_index, calculation_type=row[2]
-                )
-            self.stoich_sheet.refresh()
-        except (OSError, ValueError, KeyError) as error:
-            messagebox.showerror("Excel Import Error", str(error), parent=self)
-
-    def reset_project(self):
-        for variable in self.project_vars.values():
-            variable.set("")
-        self.stoich_sheet.set_sheet_data(
-            [[""] * len(self.HEADERS) for _ in range(16)],
-            reset_col_positions=False,
-            reset_row_positions=False,
-        )
-        for row_index in range(16):
-            self.update_row_editability(row_index=row_index, calculation_type="")
-        self.stoich_sheet.refresh()
-
-    def start_new_project(self):
-        if not self.has_project_data():
-            self.reset_project()
-            return
-        choice = messagebox.askyesnocancel(
-            "New Project",
-            "Export the current project before starting a new project?",
-            parent=self,
-        )
-        if choice is None:
-            return
-        if choice and not self.export_report():
-            return
-        self.reset_project()
-
-    # -------------------------------------------------
-    # EDITABLE / READ-ONLY CELLS
-    # -------------------------------------------------
-
-    def update_row_editability(self, event=None, row_index=None, calculation_type=None):
-        if event is not None:
-            row_index, column_index = event.loc
-            if column_index != 2:
-                return
-            calculation_type = event.value
-
-        if row_index is None:
-            return
-
-        kind = str(calculation_type or "").strip().upper()
-        editable = self.EDITABLE_COLUMNS.get(kind, set())
-
-        for column in range(3, len(self.HEADERS)):
-            cell = self.stoich_sheet.span(row_index, column)
-            if column in self.OUTPUT_COLUMNS:
-                cell.readonly(True)
-                cell.highlight(bg="#EEF2F7", fg="#344054")
-            else:
-                disabled = column not in editable
-                cell.readonly(disabled)
-                if disabled:
-                    cell.highlight(bg="#EEF2F7", fg="#344054")
-                else:
-                    cell.dehighlight()
-
-    # -------------------------------------------------
-    # TABLE ACTIONS
-    # -------------------------------------------------
-
-    def create_button(self, parent, text, command, side="right", anchor=None):
-        ttk.Button(parent, text=text, command=command).pack(
-            side=side, anchor=anchor, padx=2, pady=2
-        )
-
-    def add_row(self):
-        self.stoich_sheet.insert_row()
-        row_index = self.stoich_sheet.get_total_rows() - 1
-        self.update_row_editability(row_index=row_index, calculation_type="")
-        self.stoich_sheet.refresh()
-
-    def delete_rows(self):
-        rows = self.stoich_sheet.get_selected_rows(get_cells_as_rows=True)
-        if not rows:
-            messagebox.showinfo(
-                "Delete Rows", "Please select one or more rows or cells.", parent=self
-            )
-            return
-        self.stoich_sheet.del_rows(sorted(rows), data_indexes=False)
-        self.stoich_sheet.refresh()
-
-    # -------------------------------------------------
-    # ENGINE DISPATCH
-    # -------------------------------------------------
+    def blank_rows(self, count=START_ROWS):
+        return [[""] * len(self.HEADERS) for _ in range(count)]
 
     @staticmethod
-    def validate_numeric_input(event):
-        """Reject non-numeric edits in the stoichiometry input columns."""
-        if event.loc[1] not in range(3, 15):
+    def has_value(value):
+        return value is not None and str(value).strip() != ""
+
+    def set_status(self, message):
+        self.status.set(message)
+
+    def editable_columns(self, row):
+        role = str(row[2] or "").strip()
+        mode = str(row[3] or "mass").strip().lower()
+        editable = set(self.ALWAYS)
+        if role == "KSM":
+            editable |= self.KSM_COLS
+        elif role == "Solvent":
+            editable |= self.SOLVENT_COLS
+        elif role in self.ROLES:
+            editable |= {3, 4} | self.MODE_COLS.get(mode, set())
+        return editable
+
+    # ---------------- validation ----------------
+
+    def validate_input(self, event):
+        """Accept only finite positive numbers (and 0-100 for percent columns)."""
+        column = event.loc[1]
+        if column not in self.NUMERIC_COLUMNS:
             return event.value
-
-        value = "" if event.value is None else str(event.value).strip()
-        if not value:
+        text = "" if event.value is None else str(event.value).strip()
+        if not text:
             return ""
+        header = self.HEADERS[column]
         try:
-            number = float(value)
+            number = float(text)
         except ValueError:
+            self.set_status(f"'{header}' must be a number. Entry rejected.")
             return None
-        return number if math.isfinite(number) else None
-
-    @staticmethod
-    def read_number(row, column, label, row_number):
-        value = "" if row[column] is None else str(row[column]).strip()
-        if not value:
-            raise ValueError(f"Row {row_number}: {label} is required.")
-        try:
-            number = float(value)
-        except ValueError as error:
-            raise ValueError(f"Row {row_number}: {label} must be a number.") from error
-        if not math.isfinite(number):
-            raise ValueError(f"Row {row_number}: {label} must be a finite number.")
+        if not math.isfinite(number) or number <= 0:
+            self.set_status(f"'{header}' must be greater than zero. Entry rejected.")
+            return None
+        if column in self.PERCENT_COLUMNS and number > 100:
+            self.set_status(f"'{header}' must be between 0 and 100. Entry rejected.")
+            return None
+        self.set_status("Ready.")
         return number
 
-    def calculate_row(self, row, row_index):
-        kind = str(row[2] or "").strip().upper()
-        if kind not in self.EDITABLE_COLUMNS:
-            raise ValueError(f"Row {row_index + 1}: select a calculation type.")
-        number = lambda col, label: self.read_number(row, col, label, row_index + 1)
+    # ---------------- editable / grey cells ----------------
 
-        if kind == "MOLES":
-            value = engine.calculate_moles(number(9, "Mass"), number(5, "Molecular Weight"))
-            return {15: value}
-        if kind == "ASSAY CORRECTED MASS":
-            value = engine.calculate_assay_corrected_mass(number(9, "Mass"), number(8, "Assay"))
-            return {16: value}
-        if kind == "STOICHIOMETRIC MOLES":
-            value = engine.calculate_stoichiometric_moles(number(4, "Base Moles"), number(7, "Equivalent"))
-            return {15: value}
-        if kind == "REAGENT REQUIREMENT":
-            moles, mass = engine.calculate_reagent_requirement(
-                number(3, "Base Quantity"), number(5, "Base Molecular Weight"),
-                number(6, "Reagent Molecular Weight"), number(7, "Equivalent"),
-                number(8, "Strength"),
-            )
-            return {15: moles, 16: mass}
-        if kind == "REAGENT MASS":
-            mass = engine.calculate_reagent_mass(
-                number(4, "Base Moles"), number(6, "Molecular Weight"),
-                number(8, "Strength"),
-            )
-            return {16: mass}
-        if kind == "LIQUID VOLUME":
-            volume = engine.calculate_volume(number(9, "Mass"), number(10, "Density"))
-            return {17: volume}
-        if kind == "PREPARED SOLVENT VOLUME":
-            volume = engine.calculate_solvent_volume(
-                number(3, "Base Quantity"), number(7, "Equivalent"),
-                number(8, "Strength"), number(11, "Pure Density"),
-                number(12, "Solution Density"),
-            )
-            return {17: volume}
-        if kind == "MOLARITY VOLUME":
-            volume = engine.calculate_molarity_volume(
-                number(4, "Base Moles"), number(13, "Molarity")
-            )
-            return {17: volume}
-        volume = engine.calculate_normality_volume(
-            number(4, "Base Moles"), number(13, "Normality"),
-            number(14, "N-Factor"),
-        )
-        return {17: volume}
+    def on_cell_edited(self, event):
+        row_index, column = event.loc
+        if column not in (2, 3):
+            return
+        row = self.sheet.data[row_index]
+        # if column == 2 and row[2] == "Solvent" and not self.has_value(row[13]):
+        #     self.sheet.set_cell_data(row_index, 13, "weighed", redraw=False)
+        # if column == 2 and row[2] and row[2] != "KSM" and row[2] != "Solvent" \
+        #         and not self.has_value(row[3]):
+        #     self.sheet.set_cell_data(row_index, 3, "mass", redraw=False)
+        self.clear_unused_inputs(row_index)
+        self.update_row_editability(row_index)
+        self.sheet.refresh()
+
+    def clear_unused_inputs(self, row_index):
+        """Remove stale values from cells that just became read-only."""
+        editable = self.editable_columns(self.sheet.data[row_index])
+        for column in range(3, 14):
+            if column not in editable and self.has_value(self.sheet.data[row_index][column]):
+                self.sheet.set_cell_data(row_index, column, "", redraw=False)
+
+    def update_row_editability(self, row_index):
+        editable = self.editable_columns(self.sheet.data[row_index])
+        for column in range(2, len(self.HEADERS)):
+            cell = self.sheet.span(row_index, column)
+            locked = column in self.OUTPUT_COLUMNS or column not in editable
+            cell.readonly(locked)
+            if locked:
+                cell.highlight(bg=self.LOCKED["bg"], fg=self.LOCKED["fg"])
+            else:
+                cell.dehighlight()
+
+    def refresh_all_rows(self):
+        for row_index in range(len(self.sheet.data)):
+            self.update_row_editability(row_index)
+
+    # ---------------- table actions ----------------
+
+    def add_row(self):
+        self.sheet.insert_row()
+        self.update_row_editability(self.sheet.get_total_rows() - 1)
+        self.sheet.refresh()
+
+    def delete_rows(self):
+        rows = self.sheet.get_selected_rows(get_cells_as_rows=True)
+        if not rows:
+            messagebox.showinfo("Delete Rows", "Select one or more rows first.", parent=self)
+            return
+        self.sheet.del_rows(sorted(rows), data_indexes=False)
+        self.sheet.refresh()
+
+    def load_rows(self, rows):
+        self.sheet.set_sheet_data(rows, reset_col_positions=False, reset_row_positions=False)
+        self.error_rows = []
+        self.refresh_all_rows()
+        self.sheet.refresh()
+
+    # ---------------- calculation ----------------
+
+    def clear_error_highlight(self):
+        for row_index in self.error_rows:
+            if row_index < len(self.sheet.data):
+                self.update_row_editability(row_index)
+        self.error_rows = []
+
+    def show_error(self, message, row_index=None):
+        if row_index is not None:
+            self.sheet.span(row_index, None).highlight(bg=self.ERROR["bg"], fg=self.ERROR["fg"])
+            self.error_rows.append(row_index)
+        self.sheet.refresh()
+        self.set_status(message)
+        messagebox.showerror("Stoichiometry Calculation Error", message, parent=self)
 
     def calculate_rows(self):
-        sheet_data = self.stoich_sheet.data
-        populated_rows = [
-            row_index
-            for row_index, row in enumerate(sheet_data)
-            if any(value is not None and str(value).strip() for value in row[:15])
-        ]
-        if not populated_rows:
-            messagebox.showinfo(
-                "Stoichiometry Calculator",
-                "Enter at least one calculation row before calculating.",
-                parent=self,
-            )
+        data = self.sheet.data
+        self.clear_error_highlight()
+        rows = [i for i, r in enumerate(data) if any(self.has_value(v) for v in r[:14])]
+        if not rows:
+            messagebox.showinfo("Stoichiometry Calculator",
+                                "Enter at least one row before calculating.", parent=self)
             return
 
-        # Clear previous results for the rows being recalculated so an error
-        # cannot leave old values looking like a successful calculation.
-        for row_index in populated_rows:
-            row = sheet_data[row_index]
+        for i in rows:
             for column in self.OUTPUT_COLUMNS:
-                self.stoich_sheet.set_cell_data(row_index, column, "", redraw=False)
+                self.sheet.set_cell_data(i, column, "", redraw=False)
 
-            try:
-                outputs = self.calculate_row(row, row_index)
-            except (ValueError, TypeError, ZeroDivisionError, OverflowError) as error:
-                self.stoich_sheet.refresh()
-                messagebox.showerror(
-                    "Stoichiometry Calculation Error",
-                    str(error),
-                    parent=self,
-                )
+        inputs = []
+        for i in rows:
+            item = {key: data[i][col] for key, col in self.COLUMN_MAP.items()}
+            if str(item["role"] or "").strip() != "Solvent":
+                item["dosing_mode"] = item["dosing_mode"] or "mass"
+            inputs.append(item)
+
+        try:
+            result = engine.calculate_reaction(inputs)
+        except (ValueError, TypeError, ZeroDivisionError, OverflowError) as error:
+            # The engine numbers rows 1..n among filled rows; map back to sheet rows.
+            message = str(error)
+            match = re.search(r"[Rr]ow (\d+)", message)
+            bad_row = None
+            if match and 1 <= int(match.group(1)) <= len(rows):
+                bad_row = rows[int(match.group(1)) - 1]
+                message = re.sub(r"[Rr]ow \d+", f"Row {bad_row + 1}", message, count=1)
+            self.show_error(message, bad_row)
+            return
+
+        for i, row in zip(rows, result["rows"]):
+            values = (row.get("moles"), row.get("active_mass_g"),
+                      row.get("qty_g"), row.get("qty_ml"))
+            for column, value in zip(self.OUTPUT_COLUMNS, values):
+                self.sheet.set_cell_data(i, column, "" if value is None else f"{value:.6g}",
+                                         redraw=False)
+        self.sheet.refresh()
+        s = result["summary"]
+        self.set_status(f"Calculated {s['component_count']} rows | KSM {s['ksm_name']}: "
+                        f"{s['ksm_moles']:.6g} mol from {s['ksm_active_mass_g']:.6g} g active.")
+
+    # ---------------- project / Excel workflow ----------------
+
+    def get_project_details(self):
+        return {n: v.get().strip() for n, v in self.project_vars.items()}
+
+    def validate_project_details_for_export(self):
+        missing = [n for n, v in self.get_project_details().items() if not v]
+        if missing:
+            messagebox.showerror("Project Details Required",
+                                 "Complete these Project Details before exporting:\n\n"
+                                 + "\n".join(missing), parent=self)
+        return not missing
+
+    def has_project_data(self):
+        return any(self.get_project_details().values()) or any(
+            self.has_value(v) for row in self.sheet.data for v in row)
+
+    def workbook_path(self, title, default_name):
+        name = spreadsheet_io.get_excel_filename(
+            self.project_vars["Project Name"].get().strip(), default_name)
+        return filedialog.asksaveasfilename(
+            title=title, defaultextension=".xlsx", initialfile=name,
+            filetypes=[("Excel Workbook", "*.xlsx")])
+
+    def export(self, title, default_name, writer):
+        if not self.validate_project_details_for_export():
+            return False
+        path = self.workbook_path(title, default_name)
+        if not path:
+            return False
+        try:
+            writer(path)
+            self.set_status(f"Saved: {path}")
+            return True
+        except (OSError, ValueError, TypeError) as error:
+            messagebox.showerror("Excel Export Error", str(error), parent=self)
+            return False
+
+    def export_template(self):
+        return self.export(
+            "Export Stoichiometry Template", "Stoichiometry_Template",
+            lambda p: spreadsheet_io.export_stoichiometry_template(
+                p, self.get_project_details(), self.HEADERS))
+
+    def export_report(self):
+        return self.export(
+            "Export Stoichiometry Report", "Stoichiometry_Report",
+            lambda p: spreadsheet_io.export_stoichiometry_report(
+                p, self.get_project_details(), self.HEADERS, self.sheet.data))
+
+    def import_workbook(self):
+        path = filedialog.askopenfilename(title="Import Stoichiometry Workbook",
+                                          filetypes=[("Excel Workbook", "*.xlsx")])
+        if not path:
+            return
+        try:
+            project, rows = spreadsheet_io.import_stoichiometry_workbook(
+                path, self.HEADERS, set(self.OUTPUT_COLUMNS))
+        except (OSError, ValueError, KeyError) as error:
+            messagebox.showerror("Excel Import Error", str(error), parent=self)
+            return
+        self.load_rows(rows)
+        for name, var in self.project_vars.items():
+            var.set(project.get(name, ""))
+        self.set_status(f"Imported: {path}")
+
+    def start_new_project(self):
+        if self.has_project_data():
+            choice = messagebox.askyesnocancel(
+                "New Project", "Export the current project before starting a new one?",
+                parent=self)
+            if choice is None or (choice and not self.export_report()):
                 return
-
-            for column, value in outputs.items():
-                self.stoich_sheet.set_cell_data(row_index, column, f"{value:.6g}", redraw=False)
-
-        self.stoich_sheet.refresh()
+        for var in self.project_vars.values():
+            var.set("")
+        self.load_rows(self.blank_rows())
+        self.set_status("Ready.")
 
 
 def create_stoichiometry_ui(parent):
-    """Build and return the stoichiometry interface inside ``parent``."""
     return StoichiometryUI(parent)
 
 

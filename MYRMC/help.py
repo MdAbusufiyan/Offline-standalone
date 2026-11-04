@@ -6,9 +6,11 @@ from tkinter import ttk
 try:
     from .spreadsheet_io import TABLE_HEADERS
     from .stoichiometry_ui import StoichiometryUI
+    from .flow_ui import FlowUI
 except ImportError:
     from spreadsheet_io import TABLE_HEADERS
     from stoichiometry_ui import StoichiometryUI
+    from flow_ui import FlowUI
 
 
 RMC_DESCRIPTIONS = [
@@ -47,6 +49,42 @@ STOICH_DESCRIPTIONS = [
     "Calculated active material mass in grams.",
     "Calculated supplied mass in grams, including strength correction. Only mass dosing produces this value.",
     "Calculated supplied volume in millilitres when density or a volume-based dosing mode is provided.",
+]
+
+FLOW_COMPONENT_DESCRIPTIONS = [
+    "Component or chemical name.",
+    "Choose KSM, Reagent, Catalyst, or Additive. Exactly one KSM row is required.",
+    "Feed stream identifier. Non-KSM components need a stream ID; the KSM stream is the reference.",
+    "Choose mass, molarity, or normality for non-KSM components.",
+    "Molar equivalents relative to KSM.",
+    "Molecular weight in g/mol. Required for KSM and mass-dosed components.",
+    "Gross KSM mass in grams; enter on the KSM row.",
+    "KSM assay as a w/w percentage; defaults to 100% when blank.",
+    "Active material strength as a w/w percentage for mass dosing; defaults to 100% when blank.",
+    "Density in g/mL. Required to estimate volume for mass dosing; also supports supplied-mass estimates for concentration dosing.",
+    "Active component molarity in mol/L for molarity dosing.",
+    "Active component normality in eq/L for normality dosing.",
+    "Equivalents per mole, required for normality dosing.",
+    "Choose density to include the component volume estimate, or none when a measured final stream volume will be supplied.",
+    "Calculated required component amount in moles.",
+    "Calculated active mass in grams.",
+    "Calculated supplied mass in grams when it can be determined.",
+    "Calculated solution volume in millilitres when it can be determined.",
+]
+
+FLOW_SOLVENT_DESCRIPTIONS = [
+    "Solvent name.",
+    "Stream ID to which this solvent volume is added.",
+    "Choose a direct volume or a factor based on KSM mass.",
+    "Supplied solvent volume in mL when Mode is volume.",
+    "Solvent mL per g KSM when Mode is factor.",
+    "For factor mode, choose gross KSM mass or assay-corrected active mass.",
+    "Calculated solvent volume in mL.",
+]
+
+FLOW_STREAM_DESCRIPTIONS = [
+    "Stream identifier matching a component or solvent stream.",
+    "Measured final formulation volume in mL. Overrides the additive volume estimate for this stream.",
 ]
 
 DRAW_GUIDE_SECTIONS = [
@@ -115,6 +153,27 @@ def create_calculator_help_page(parent):
     ).pack(anchor="w", pady=(0, 16))
     _add_help_section(content, "RMC Calculator Columns", TABLE_HEADERS, RMC_DESCRIPTIONS)
     _add_help_section(content, "Stoichiometry Columns", StoichiometryUI.HEADERS, STOICH_DESCRIPTIONS)
+    _add_help_section(content, "Flow Chemistry Components", FlowUI.COMP_HEADERS,
+                      FLOW_COMPONENT_DESCRIPTIONS)
+    _add_help_section(content, "Flow Chemistry Solvents", FlowUI.SOLV_HEADERS,
+                      FLOW_SOLVENT_DESCRIPTIONS)
+    _add_help_section(content, "Measured Stream Volumes", FlowUI.STREAM_HEADERS,
+                      FLOW_STREAM_DESCRIPTIONS)
+    _add_help_section(content, "Flow Reactor Settings", [
+        "Reactor Volume (mL)", "Residence Time (min)", "Preparation Factor",
+        "Discard Count (reactor volumes)",
+    ], [
+        "Reactor working volume in mL.",
+        "Target residence time in minutes; total flow is reactor volume divided by residence time.",
+        "Multiplier for the base preparation volume.",
+        "Number of reactor volumes to discard during priming or displacement. Must be a non-negative integer.",
+    ])
+    ttk.Label(
+        content,
+        text="Flow workflow: enter exactly one KSM, assign each feed component to a stream, and enter reactor settings. Add solvent volumes to the relevant streams. Measured final stream volumes are optional and override additive estimates. Calculate Flow reports stream volumes, flow rates, flow ratios, and preparation sufficiency. Import Excel and Export Excel use a workbook with Project, Components, Solvents, and Streams sheets; calculated outputs are cleared when imported.",
+        wraplength=900,
+        justify="left",
+    ).pack(anchor="w", pady=(0, 16))
 
 
 def create_draw_help_page(parent):

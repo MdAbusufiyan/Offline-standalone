@@ -2,11 +2,11 @@
 
 import hashlib
 import importlib
-import importlib.util
 import json
 import os
 import re
 import sys
+from types import ModuleType
 from pathlib import Path
 from urllib.parse import quote
 
@@ -14,24 +14,23 @@ import requests
 
 
 _ROOT = Path(__file__).resolve().parent.parent
-_BACKEND_DIR = _ROOT / "safety"
+_BACKEND_DIRS = [Path(__file__).resolve().parent, _ROOT / "add-ons" / "safety"]
 _BACKEND_NAME = "_rmc_safety_backend"
 
 
 def _load_backend():
+    if not (_BACKEND_DIRS[0] / "safety_backend.py").is_file():
+        raise ImportError(f"Safety backend not found in {_BACKEND_DIRS[0]}")
     package = sys.modules.get(_BACKEND_NAME)
     if package is None:
-        spec = importlib.util.spec_from_file_location(
-            _BACKEND_NAME,
-            _BACKEND_DIR / "__init__.py",
-            submodule_search_locations=[str(_BACKEND_DIR)],
-        )
-        if spec is None or spec.loader is None:
-            raise ImportError(f"Safety data providers not found in {_BACKEND_DIR}")
-        package = importlib.util.module_from_spec(spec)
+        # Keep the backend in MYRMC while resolving its provider modules from
+        # the existing add-ons/safety directory. Skip that folder's initializer,
+        # which imports the UI and would create a circular import.
+        package = ModuleType(_BACKEND_NAME)
+        package.__path__ = [str(path) for path in _BACKEND_DIRS if path.is_dir()]
+        package.__package__ = _BACKEND_NAME
         sys.modules[_BACKEND_NAME] = package
-        spec.loader.exec_module(package)
-    return importlib.import_module(f"{_BACKEND_NAME}.safety")
+    return importlib.import_module(f"{_BACKEND_NAME}.safety_backend")
 
 
 _providers = _load_backend()

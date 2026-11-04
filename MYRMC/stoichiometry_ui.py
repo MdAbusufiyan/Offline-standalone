@@ -70,7 +70,6 @@ class StoichiometryUI(ttk.Frame):
         bar = ttk.Frame(frame)
         bar.pack(fill="x")
         for text, cmd in [
-            ("Calculate Stoichiometry", self.calculate_rows),
             ("Export Excel Report", self.export_report),
             ("Export Excel Template", self.export_template),
             ("Import Excel", self.import_workbook),
@@ -111,6 +110,9 @@ class StoichiometryUI(ttk.Frame):
         self.refresh_all_rows()
         self.sheet.pack(fill="both", expand=True)
 
+        ttk.Button(
+            main, text="Calculate Stoichiometry", command=self.calculate_rows
+        ).pack(anchor="e", pady=(8, 0))
         ttk.Label(main, textvariable=self.status, anchor="w").pack(fill="x", pady=(8, 0))
 
     def create_project_details(self, parent):
@@ -295,6 +297,15 @@ class StoichiometryUI(ttk.Frame):
         s = result["summary"]
         self.set_status(f"Calculated {s['component_count']} rows | KSM {s['ksm_name']}: "
                         f"{s['ksm_moles']:.6g} mol from {s['ksm_active_mass_g']:.6g} g active.")
+        messagebox.showinfo(
+            "Stoichiometry Calculation Complete",
+            f"KSM: {s['ksm_name']}\n"
+            f"Active KSM mass: {s['ksm_active_mass_g']:.6g} g\n"
+            f"KSM amount: {s['ksm_moles']:.6g} mol\n"
+            f"Calculated components: {s['component_count']}\n\n"
+            "See the table for each component's calculated amounts.",
+            parent=self,
+        )
 
     # ---------------- project / Excel workflow ----------------
 

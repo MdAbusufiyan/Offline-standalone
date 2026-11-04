@@ -85,7 +85,7 @@ class FlowUI(ttk.Frame):
         frame.pack(fill="both", expand=True)
         bar = ttk.Frame(frame)
         bar.pack(fill="x")
-        for text, cmd in [("Calculate Flow", self.calculate), ("Show Warnings", self.show_warnings),
+        for text, cmd in [("Show Warnings", self.show_warnings),
                           ("Export Excel", self.export_workbook), ("Import Excel", self.import_workbook),
                           ("New Project", self.start_new_project),
                           ("Delete Selected Row", self.delete_rows), ("Add Row +", self.add_row)]:
@@ -115,6 +115,9 @@ class FlowUI(ttk.Frame):
         self.results = self.add_tab(tabs, "Stream Results", self.RESULT_HEADERS,
                                     [110, 120, 130, 150, 190, 130], 4, editable=False)
 
+        ttk.Button(main, text="Calculate Flow", command=self.calculate).pack(
+            anchor="e", pady=(8, 0)
+        )
         ttk.Label(main, textvariable=self.status, anchor="w").pack(fill="x", pady=(8, 0))
 
     def create_form(self, parent, title, store, labels, columns):
@@ -349,6 +352,25 @@ class FlowUI(ttk.Frame):
         note = "" if s["preparation_sufficient"] else f" | Scale batch x{s['required_scale_factor']:.4g}"
         self.status.set(f"Total flow {s['total_flow_ml_min']:.6g} mL/min | "
                         f"Prep volume {s['total_preparation_volume_ml']:.6g} mL{note}")
+        stream_lines = [
+            f"{sid}: {stream['total_volume_ml']:.6g} mL, "
+            f"{stream['flow_ml_min']:.6g} mL/min "
+            f"(ratio {stream['reference_flow_ratio_to_ksm']:.6g}:1), "
+            f"prep {'sufficient' if stream['preparation_sufficient'] else 'insufficient'}"
+            for sid, stream in result["streams"].items()
+        ]
+        message = (
+            f"Total flow: {s['total_flow_ml_min']:.6g} mL/min\n"
+            f"Preparation volume: {s['total_preparation_volume_ml']:.6g} mL\n"
+            f"Preparation status: {'sufficient' if s['preparation_sufficient'] else 'insufficient'}\n\n"
+            "Streams:\n" + "\n".join(stream_lines)
+        )
+        if not s["preparation_sufficient"]:
+            message += (
+                f"\n\nScale the batch by {s['required_scale_factor']:.6g}x "
+                "to meet the preparation requirement."
+            )
+        messagebox.showinfo("Flow Calculation Complete", message, parent=self)
 
     def show_warnings(self):
         messagebox.showinfo("Calculation Notes",

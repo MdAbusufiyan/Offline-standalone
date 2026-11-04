@@ -131,11 +131,6 @@ def create_rmc_ui(parent):
         pady=(8, 0)
     )
 
-    ttk.Label(
-        recipe_frame,
-        text="Grey cells are not used for the selected role / dosing mode.",
-    ).pack(anchor="w", pady=(0, 8))
-
     # empty table rows creation
     table_headers = TABLE_HEADERS
 

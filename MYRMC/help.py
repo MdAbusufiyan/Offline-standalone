@@ -1,7 +1,11 @@
 """Help content and page builders for the application tabs."""
 
+from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
+import webbrowser
+
+from PIL import Image, ImageTk
 
 try:
     from .spreadsheet_io import TABLE_HEADERS
@@ -33,22 +37,22 @@ RMC_DESCRIPTIONS = [
 STOICH_DESCRIPTIONS = [
     "Substance or solution name for identifying this calculation row.",
     "Chemical Abstracts Service registry number, when available.",
-    "Choose KSM, Reagent, Solvent, Catalyst, or Additive. A reaction needs exactly one KSM row.",
-    "For non-solvent rows, choose mass, molarity, or normality dosing.",
-    "Molar ratio to KSM (mol/mol). For a Solvent row, this is solvent volume per KSM mass (mL/g).",
-    "Molecular weight in g/mol. Required for the KSM and mass-dosed components.",
-    "Gross weighed KSM mass in grams. Enter this only on the KSM row.",
-    "KSM assay as a w/w percentage; defaults to 100% when blank.",
-    "Active reagent strength as a w/w percentage; defaults to 100% when blank.",
-    "Density of the supplied material or solution in g/mL; enables volume output for mass dosing.",
+    "Choose KSM, Reagent, Solvent, Catalyst, or Additive. Assign exactly one KSM row; all other populated rows need a role.",
+    "For Reagent, Catalyst, and Additive rows, choose mass, molarity, or normality. Blank dosing mode uses mass.",
+    "For non-solvents, enter component moles per KSM mole. For Solvent, enter solvent mL per g of KSM mass.",
+    "Molecular weight in g/mol. Required for the KSM and for mass-dosed components.",
+    "Gross KSM amount weighed, in grams. Enter only on the KSM row.",
+    "KSM active-content assay as w/w percent. Blank defaults to 100%.",
+    "Supplied active-material strength as w/w percent for mass dosing. Blank defaults to 100%.",
+    "Supplied material or solution density in g/mL. For mass dosing, enables calculated volume.",
     "Active reagent concentration in mol/L for molarity dosing.",
     "Active reagent concentration in equivalents/L for normality dosing.",
     "Chemical equivalents per mole of reagent. Used with normality; this is distinct from reaction equivalence.",
-    "For Solvent rows, choose whether the mL/g factor uses gross weighed KSM mass or assay-corrected active mass.",
-    "Calculated component amount in moles.",
+    "For Solvent rows, choose whether the mL/g factor uses gross weighed KSM mass (default) or assay-corrected active mass.",
+    "Calculated required component amount in moles. The KSM amount uses its assay-corrected mass.",
     "Calculated active material mass in grams.",
-    "Calculated supplied mass in grams, including strength correction. Only mass dosing produces this value.",
-    "Calculated supplied volume in millilitres when density or a volume-based dosing mode is provided.",
+    "Calculated supplied mass in grams, including strength correction. Produced for mass dosing only.",
+    "Calculated volume in mL: from density for mass dosing, molarity/normality for solution dosing, or the solvent factor.",
 ]
 
 FLOW_COMPONENT_DESCRIPTIONS = [
@@ -132,7 +136,7 @@ def _scrollable_content(parent):
     canvas.configure(yscrollcommand=scrollbar.set)
     scrollbar.pack(side="right", fill="y")
     canvas.pack(side="left", fill="both", expand=True)
-    content = ttk.Frame(canvas, padding=20)
+    content = ttk.Frame(canvas, padding=(20, 20, 180, 20))
     window_id = canvas.create_window((0, 0), window=content, anchor="nw")
     content.bind("<Configure>", lambda _event: canvas.configure(scrollregion=canvas.bbox("all")))
     canvas.bind("<Configure>", lambda event: canvas.itemconfigure(window_id, width=event.width))
@@ -142,6 +146,7 @@ def _scrollable_content(parent):
 def create_calculator_help_page(parent):
     """Build the Calculator tab's column guide."""
     _canvas, content = _scrollable_content(parent)
+    _add_help_branding(parent)
     ttk.Label(content, text="Column Guide", font=("Segoe UI", 20, "bold")).pack(
         anchor="w", pady=(0, 6)
     )
@@ -151,6 +156,24 @@ def create_calculator_help_page(parent):
         wraplength=900,
         justify="left",
     ).pack(anchor="w", pady=(0, 16))
+    _add_help_section(
+        content,
+        "Stoichiometry Workflow",
+        [
+            "Project details",
+            "Set up the reaction",
+            "Enter component amounts",
+            "Calculate",
+            "Manage the workbook",
+        ],
+        [
+            "Enter Project Name, Customer, Prepared By, and Project Date. All four are required before exporting a template or report.",
+            "Assign exactly one row as KSM, then assign each other populated row as Reagent, Solvent, Catalyst, or Additive. Use Add Row + or Delete Selected Row as needed; grey cells do not apply to the selected role or dosing mode.",
+            "For KSM, enter molecular weight, gross mass, and assay if it is below 100%. For each non-solvent component, enter its equivalent ratio and dosing-mode inputs. For a solvent, enter its mL/g factor and choose the mass basis if needed.",
+            "Select Calculate Stoichiometry. The calculator uses assay-corrected KSM mass to find KSM moles, then calculates each component from its equivalence. Mass mode reports supplied mass (and volume when density is entered); molarity and normality modes report solution volume.",
+            "Export Excel Template creates a blank workbook; Export Excel Report saves the current project and table. Import Excel loads a matching workbook and clears prior calculated outputs. New Project can offer to export current work before clearing it.",
+        ],
+    )
     _add_help_section(content, "RMC Calculator Columns", TABLE_HEADERS, RMC_DESCRIPTIONS)
     _add_help_section(content, "Stoichiometry Columns", StoichiometryUI.HEADERS, STOICH_DESCRIPTIONS)
     _add_help_section(content, "Flow Chemistry Components", FlowUI.COMP_HEADERS,
@@ -179,6 +202,7 @@ def create_calculator_help_page(parent):
 def create_draw_help_page(parent):
     """Build the Atom Draw tab's controls and validation guide."""
     _canvas, content = _scrollable_content(parent)
+    _add_help_branding(parent)
     ttk.Label(content, text="Atom Draw Guide", font=("Segoe UI", 20, "bold")).pack(
         anchor="w", pady=(0, 6)
     )
@@ -200,6 +224,7 @@ def create_draw_help_page(parent):
 def create_safety_help_page(parent):
     """Build the Safety tab's search and data guide."""
     _canvas, content = _scrollable_content(parent)
+    _add_help_branding(parent)
     ttk.Label(content, text="Chemical Safety Guide", font=("Segoe UI", 20, "bold")).pack(
         anchor="w", pady=(0, 6)
     )
@@ -236,6 +261,39 @@ def create_safety_help_page(parent):
             ttk.Label(section, text=f"• {item}", wraplength=950, justify="left").pack(
                 anchor="w", fill="x", pady=4
             )
+
+
+def _add_help_branding(parent):
+    branding = ttk.Frame(parent)
+    branding.place(relx=1, rely=0.5, anchor="e", x=-16)
+
+    icon_path = Path(__file__).resolve().parent / "assets" / "ico.ico"
+    with Image.open(icon_path) as icon:
+        icon.thumbnail((96, 96), Image.Resampling.LANCZOS)
+        photo = ImageTk.PhotoImage(icon.copy())
+
+    icon_label = ttk.Label(branding, image=photo)
+    icon_label.image = photo
+    icon_label.pack(pady=(0, 6))
+
+    ttk.Label(
+        branding,
+        text="Explore more tools and resources at",
+        font=("Segoe UI", 9),
+    ).pack(pady=(0, 3))
+
+    website = ttk.Label(
+        branding,
+        text="https://labbuddy.org/",
+        foreground="#0B5ED7",
+        cursor="hand2",
+        font=("Segoe UI", 10, "underline"),
+    )
+    website.pack()
+    website.bind(
+        "<Button-1>",
+        lambda _event: webbrowser.open_new_tab("https://labbuddy.org/"),
+    )
 
 
 def _add_help_section(parent, title, headers, descriptions):

@@ -81,6 +81,11 @@ class FlowUI(ttk.Frame):
                           "Preparation Factor", "Discard Count (reactor volumes)"], 2
                          ).pack(side="left", fill="x", expand=True)
 
+        actions = ttk.Frame(main)
+        actions.pack(side="bottom", fill="x", pady=(8, 0))
+        ttk.Label(actions, textvariable=self.status, anchor="w").pack(side="left")
+        ttk.Button(actions, text="Calculate Flow", command=self.calculate).pack(side="right")
+
         frame = ttk.LabelFrame(main, text="Components", padding=10)
         frame.pack(fill="both", expand=True)
         bar = ttk.Frame(frame)
@@ -114,11 +119,6 @@ class FlowUI(ttk.Frame):
         self.register_grid(self.streams, lambda row: {0, 1}, set(), numeric=(1,))
         self.results = self.add_tab(tabs, "Stream Results", self.RESULT_HEADERS,
                                     [110, 120, 130, 150, 190, 130], 4, editable=False)
-
-        ttk.Button(main, text="Calculate Flow", command=self.calculate).pack(
-            anchor="e", pady=(8, 0)
-        )
-        ttk.Label(main, textvariable=self.status, anchor="w").pack(fill="x", pady=(8, 0))
 
     def create_form(self, parent, title, store, labels, columns):
         frame = ttk.LabelFrame(parent, text=title, padding=12)

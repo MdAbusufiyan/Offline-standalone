@@ -1,3 +1,4 @@
+from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
 
@@ -27,6 +28,7 @@ class MasterWindow(tk.Tk):
             font=[("selected", ("Segoe UI", 9, "bold"))],
         )
         self.title("MY Workspace")
+        self.iconbitmap(str(Path(__file__).resolve().parent / "assets" / "ico.ico"))
         screen_width = self.winfo_screenwidth()
         screen_height = self.winfo_screenheight()
         self.minsize(screen_width, screen_height)

@@ -1,6 +1,7 @@
 from pathlib import Path
 import tkinter as tk
 from tkinter import ttk
+from PIL import Image, ImageTk
 
 try:
     from .about import create_about_page
@@ -38,7 +39,13 @@ class MasterWindow(tk.Tk):
             font=[("selected", ("Segoe UI", 9, "bold"))],
         )
         self.title("MY Workspace")
-        self.iconbitmap(str(Path(__file__).resolve().parent / "assets" / "ico.ico"))
+        icon_path = Path(__file__).resolve().parent / "assets" / "ico.ico"
+        self.iconbitmap(str(icon_path))
+        with Image.open(icon_path) as icon:
+            self._app_icon = ImageTk.PhotoImage(
+                icon.resize((64, 64), Image.Resampling.LANCZOS)
+            )
+        self.iconphoto(True, self._app_icon)
         screen_width = self.winfo_screenwidth()
         screen_height = self.winfo_screenheight()
         self.minsize(screen_width, screen_height)

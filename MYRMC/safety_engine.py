@@ -13,8 +13,12 @@ from urllib.parse import quote
 import requests
 
 
-_ROOT = Path(__file__).resolve().parent.parent
-_BACKEND_DIRS = [Path(__file__).resolve().parent, _ROOT / "add-ons" / "safety"]
+if getattr(sys, "frozen", False):
+    _ROOT = Path(sys._MEIPASS)
+    _BACKEND_DIRS = [_ROOT / "MYRMC", _ROOT / "add-ons" / "safety"]
+else:
+    _ROOT = Path(__file__).resolve().parent.parent
+    _BACKEND_DIRS = [Path(__file__).resolve().parent, _ROOT / "add-ons" / "safety"]
 _BACKEND_NAME = "_rmc_safety_backend"
 
 

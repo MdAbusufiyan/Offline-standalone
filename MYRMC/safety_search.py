@@ -33,7 +33,7 @@ def resource_path(relative_path):
     try:
         base_path = sys._MEIPASS
     except Exception:
-        base_path = os.path.abspath(".")
+        base_path = os.path.dirname(os.path.abspath(__file__))
     return os.path.join(base_path, relative_path)
 
 
@@ -50,7 +50,7 @@ class PubChemScraperApp:
             root.protocol("WM_DELETE_WINDOW", self.on_close)
         try:
             if isinstance(root, (tk.Tk, tk.Toplevel)):
-                root.iconbitmap(resource_path("ico.ico"))
+                root.iconbitmap(resource_path(os.path.join("assets", "ico.ico")))
         except Exception:
             pass
         self.excel_file = None
@@ -566,7 +566,7 @@ class PubChemScraperApp:
         win.transient(self.root)
         win.grab_set()
         try:
-            win.iconbitmap(resource_path("ico.ico"))
+            win.iconbitmap(resource_path(os.path.join("assets", "ico.ico")))
         except Exception:
             pass
         # Main container
@@ -751,7 +751,7 @@ class PubChemScraperApp:
         win = tk.Toplevel(self.root)
         win.title("Select Excel Columns")
         try:
-            win.iconbitmap(resource_path("ico.ico"))
+            win.iconbitmap(resource_path(os.path.join("assets", "ico.ico")))
         except:
             pass
         win.title("Select Excel Columns")
@@ -1381,6 +1381,5 @@ if __name__ == "__main__":
     root = tk.Tk()
     MasterSafetyApp(root)
     root.mainloop()
-
 
 

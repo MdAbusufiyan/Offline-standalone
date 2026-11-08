@@ -1,4 +1,5 @@
 from pathlib import Path
+import sys
 import tkinter as tk
 from tkinter import ttk
 from PIL import Image, ImageTk
@@ -40,7 +41,8 @@ class MasterWindow(tk.Tk):
         )
         self.title("MY Workspace")
         icon_path = Path(__file__).resolve().parent / "assets" / "ico.ico"
-        self.iconbitmap(str(icon_path))
+        if sys.platform == "win32":
+            self.iconbitmap(str(icon_path))
         with Image.open(icon_path) as icon:
             self._app_icon = ImageTk.PhotoImage(
                 icon.resize((64, 64), Image.Resampling.LANCZOS)

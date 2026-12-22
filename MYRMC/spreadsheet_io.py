@@ -8,16 +8,16 @@ from openpyxl.styles import Font
 
 
 TABLE_HEADERS = [
-    "Chemical Name",
-    "Cas No.",
     "Type",
-    "Strength",
+    "Cas No.",
+    "Chemical Name",
     "Molecular Weight",
     "Density",
+    "Strength",
+    "Molar Ratio",
     "Yield (%)",
-    "Equivalent",
-    "Qty Required (kg)",
     "Recovery (%)",
+    "Qty Required (kg)",
     "Qty Consumed (kg)",
     "Unit Cost (Rs/kg)",
     "Total Cost (Rs)",
@@ -162,7 +162,7 @@ def import_excel_template(file_path):
 
 
     recipe_rows = []
-    input_columns = [0, 1, 2, 3, 4, 5, 6, 7, 9, 11]
+    input_columns = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11]
     output_columns = [10, 12, 13]
 
 
@@ -189,8 +189,8 @@ def import_excel_template(file_path):
             values[column] = ""
 
 
-        if str(values[2] or "").strip().upper() != "FINAL":
-            values[8] = ""
+        if str(values[0] or "").strip().upper() != "FINAL":
+            values[9] = ""
 
 
         recipe_rows.append(values)

@@ -18,16 +18,16 @@ except ImportError:
 
 
 RMC_DESCRIPTIONS = [
-    "Material, intermediate, or process-stage name used to identify this row.",
-    "Chemical Abstracts Service registry number for identifying the substance.",
     "Choose REAGENT, SOLVENT, MOLARITY SOLUTION, W/W, STAGE, or FINAL. STAGE and FINAL identify process stages; FINAL also carries the target batch quantity.",
-    "Active content or solution strength, entered as a percentage. The interpretation depends on the selected material type.",
+    "Chemical Abstracts Service registry number for identifying the substance.",
+    "Material, intermediate, or process-stage name used to identify this row.",
     "Molar mass of the substance, in grams per mole. Used for reagents and process stages where required.",
     "Density in grams per millilitre. Used for solvent and molarity-solution materials.",
+    "Active content or solution strength, entered as a percentage. The interpretation depends on the selected material type.",
+    "Stoichiometric molar ratio relative to the preceding base material. Required for material types other than W/W.",
     "Expected process-stage yield as a percentage. Required for stage rows.",
-    "Stoichiometric equivalent relative to the preceding base material. Required for material types other than W/W.",
-    "For a FINAL row, enter the target batch mass in kilograms. For other applicable rows, the calculator reports the required quantity in kilograms.",
     "Percentage of a material quantity expected to be recovered. Used when determining the quantity treated as consumed.",
+    "For a FINAL row, enter the target batch mass in kilograms. For other applicable rows, the calculator reports the required quantity in kilograms.",
     "Quantity treated as consumed, in kilograms, after applying the recovery input. Stage rows do not have a consumed quantity.",
     "Purchase cost per kilogram for a material, in rupees. For process stages, the calculator displays the cumulative stage cost per kilogram.",
     "Calculated cost attributed to this material or process stage, in rupees. Stage rows show cumulative cost through that stage.",

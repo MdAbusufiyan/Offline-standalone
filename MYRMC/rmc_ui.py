@@ -166,7 +166,7 @@ def create_rmc_ui(parent):
         if event is not None:
             row_index, column_index= event.loc
 
-            if column_index !=2:
+            if column_index != 0:
                 return
 
             material_type = event.value
@@ -176,7 +176,7 @@ def create_rmc_ui(parent):
         is_stage = material_type in {"STAGE" , "FINAL"}
         is_final = material_type == "FINAL"
 
-        qty_required_cell = recipe_sheet.span(row_index, 8)
+        qty_required_cell = recipe_sheet.span(row_index, 9)
         qty_required_cell.readonly(not is_final)
 
         if is_final:
@@ -192,12 +192,12 @@ def create_rmc_ui(parent):
         unit_cost_cell.readonly(is_stage)
 
         editable_coloums = {
-            "REAGENT": {3, 4, 7},
-            "SOLVENT": {3, 5, 7},
-            "MOLARITY SOLUTION": {3, 5, 7},
-            "W/W": {3},
-            "STAGE": {4, 6},
-            "FINAL": {4, 6},
+            "REAGENT": {3, 5, 6},
+            "SOLVENT": {4, 5, 6},
+            "MOLARITY SOLUTION": {4, 5, 6},
+            "W/W": {5},
+            "STAGE": {3, 7},
+            "FINAL": {3, 7},
         }.get(material_type, {3, 4, 5, 6, 7})
 
         for column in (3, 4, 5, 6, 7):
@@ -224,11 +224,11 @@ def create_rmc_ui(parent):
         if is_final:
             qty_required_cell.highlight(bg="#FFFFFF", fg="#0A1D3D")
         if is_stage:
-            recipe_sheet.span(row_index, 6).highlight(bg="#FFFFFF", fg="#0A1D3D")
+            recipe_sheet.span(row_index, 7).highlight(bg="#FFFFFF", fg="#0A1D3D")
     # material type dropdown
 
     recipe_sheet.dropdown(
-        "C",
+        "A",
         values=[
             "REAGENT",
             "SOLVENT",
@@ -294,7 +294,7 @@ def create_rmc_ui(parent):
         )
 
     for row_index in range(len(empty_rows)):
-        qty_required_cell = recipe_sheet.span(row_index,8)
+        qty_required_cell = recipe_sheet.span(row_index,9)
         qty_required_cell.readonly(True)
         qty_required_cell.highlight(bg="#EEF2F7", fg="#344054")
 
@@ -399,7 +399,7 @@ def create_rmc_ui(parent):
         # user input not results.
 
         input_columns = [
-            0, 1, 2, 3, 4, 5, 6, 7 , 9, 11
+            0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 11
         ]
 
         source_row_indexes =[]
@@ -434,7 +434,7 @@ def create_rmc_ui(parent):
             #         f"Row{row_number}:"
             #         "Please select Material or Stage."
             #     )
-            chemical_name = str(cells[0] or "").strip()
+            chemical_name = str(cells[2] or "").strip()
             if not chemical_name:
                 raise ValueError(
                     f"Row {row_number}: Chemcial Name is required."
@@ -444,13 +444,13 @@ def create_rmc_ui(parent):
 
             # Read material type
 
-            material_type = str(cells[2] or "").strip().upper()
+            material_type = str(cells[0] or "").strip().upper()
 
             is_final = material_type == "FINAL"   
             is_stage = material_type in {"STAGE" , "FINAL"}
 
             final_qty = read_optional_float(
-                cells[8], "Qty Required (kg)", row_number
+                cells[9], "Qty Required (kg)", row_number
             ) if is_final else None
 
             if is_final and final_qty is None:
@@ -462,22 +462,22 @@ def create_rmc_ui(parent):
             # convert the numerical input field
 
             strength = read_optional_float(
-                cells[3], "Strength", row_number
+                cells[5], "Strength", row_number
             ) 
             molecular_weight = read_optional_float(
-                cells[4], "Molecular Weight", row_number
+                cells[3], "Molecular Weight", row_number
             ) 
             density = read_optional_float(
-                cells[5], "Density", row_number
+                cells[4], "Density", row_number
             ) 
             yield_percentage = read_optional_float(
-                cells[6], "Yield(%)", row_number
+                cells[7], "Yield(%)", row_number
             ) 
             equivalent = read_optional_float(
-                cells[7], "Equivalent", row_number
+                cells[6], "Molar Ratio", row_number
             ) 
             recovery = read_optional_float(
-                cells[9], "Recovery (%)", row_number
+                cells[8], "Recovery (%)", row_number
             ) 
             unit_cost = read_optional_float(
                 cells[11], "Unit Cost (Rs/Kg)", row_number
@@ -516,7 +516,7 @@ def create_rmc_ui(parent):
 
                 if material_type != "W/W" and equivalent is None:
                     raise ValueError(
-                        f"Row {row_number}: Equivalent is required."
+                        f"Row {row_number}: Molar Ratio is required."
                     )
 
                 #blank strength box dealut 100%
@@ -650,16 +650,16 @@ def create_rmc_ui(parent):
     def calculate_and_display_rmc():
         # clean wipe
 
-        output_coloumns = [8, 10, 12 , 13]
+        output_coloumns = [9, 10, 12, 13]
 
         current_data = recipe_sheet.data
 
         for sheet_row_index, cells in enumerate(current_data):
-            is_final = str(cells[2] or "").strip().upper() == "FINAL"
+            is_final = str(cells[0] or "").strip().upper() == "FINAL"
 
             for column_index in output_coloumns:
                 
-                if column_index == 8  and is_final:
+                if column_index == 9 and is_final:
                     continue
                 recipe_sheet.set_cell_data(
                     sheet_row_index,
@@ -690,7 +690,7 @@ def create_rmc_ui(parent):
         ):
             recipe_sheet.set_cell_data(
                 sheet_row_index,
-                8,
+                9,
                 display_number(row.qty_required_kg),
                 redraw=False
             )
@@ -804,7 +804,7 @@ def create_rmc_ui(parent):
             
                 update_unit_cost_readonly(
                     row_index=row_index,
-                    material_type=cells[2]
+                    material_type=cells[0]
                 )
 
         except Exception as error:

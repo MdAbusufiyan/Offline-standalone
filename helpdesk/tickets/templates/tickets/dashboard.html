@@ -1,111 +1,130 @@
-
 <!DOCTYPE html>
-<html>
+<html lang="en">
 <head>
-    <title>Ticket Dashboard</title>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Care Operations | Ticket Console</title>
+    <style>
+        :root { color-scheme: light; --ink: #17313b; --muted: #617780; --line: #dce7e9; --teal: #087f82; --pale: #eff7f6; --canvas: #f4f8f8; }
+        * { box-sizing: border-box; }
+        body { margin: 0; color: var(--ink); background: var(--canvas); font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
+        a { color: var(--teal); text-decoration: none; }
+        a:hover { text-decoration: underline; }
+        .topbar { background: #12343d; color: white; }
+        .topbar-inner, main { width: min(1120px, calc(100% - 40px)); margin: auto; }
+        .topbar-inner { min-height: 68px; display: flex; align-items: center; justify-content: space-between; gap: 20px; }
+        .brand { color: white; font-size: 17px; font-weight: 700; letter-spacing: .02em; }
+        .brand span { color: #8dd5ca; }
+        .top-note { color: #c5d8da; font-size: 13px; }
+        main { padding: 34px 0 56px; }
+        .heading { display: flex; align-items: end; justify-content: space-between; gap: 20px; margin-bottom: 25px; }
+        .eyebrow { margin: 0 0 5px; color: var(--teal); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+        h1 { margin: 0; font-size: clamp(25px, 4vw, 32px); letter-spacing: -.025em; }
+        .subheading { margin: 6px 0 0; color: var(--muted); }
+        .button { display: inline-flex; align-items: center; justify-content: center; min-height: 42px; padding: 0 16px; border: 1px solid var(--teal); border-radius: 7px; background: var(--teal); color: white; font-weight: 650; }
+        .button:hover { background: #066c70; text-decoration: none; }
+        .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 22px; }
+        .stat, .panel { border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 2px 8px #183c4510; }
+        .stat { padding: 17px 18px; }
+        .stat-label { color: var(--muted); font-size: 13px; font-weight: 600; }
+        .stat-number { margin-top: 3px; font-size: 27px; font-weight: 700; }
+        .panel { overflow: hidden; }
+        .filter { display: grid; grid-template-columns: minmax(190px, 1.5fr) repeat(2, minmax(145px, .8fr)) auto auto; align-items: end; gap: 12px; padding: 18px; border-bottom: 1px solid var(--line); background: #fbfdfd; }
+        label { display: block; margin-bottom: 5px; color: #3e5962; font-size: 12px; font-weight: 700; }
+        input, select { width: 100%; min-height: 41px; padding: 9px 11px; border: 1px solid #cbdadd; border-radius: 6px; color: var(--ink); background: white; font: inherit; }
+        input:focus, select:focus { outline: 3px solid #087f8228; border-color: var(--teal); }
+        .filter .button { min-height: 41px; cursor: pointer; font: inherit; }
+        .clear { padding: 10px 4px; font-size: 14px; white-space: nowrap; }
+        .panel-title { display: flex; align-items: center; justify-content: space-between; padding: 17px 20px; border-bottom: 1px solid var(--line); }
+        .panel-title h2 { margin: 0; font-size: 17px; }
+        .count { color: var(--muted); font-size: 13px; }
+        .ticket { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 12px 20px; padding: 18px 20px; border-bottom: 1px solid #edf2f3; }
+        .ticket:last-child { border-bottom: 0; }
+        .ticket:hover { background: #fbfdfd; }
+        .ticket h3 { margin: 0; font-size: 16px; }
+        .ticket p { margin: 5px 0 0; color: var(--muted); }
+        .description { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+        .badges { display: flex; align-items: start; justify-content: end; flex-wrap: wrap; gap: 7px; }
+        .badge { display: inline-block; padding: 4px 9px; border-radius: 20px; background: #eef3f4; color: #435b63; font-size: 12px; font-weight: 700; white-space: nowrap; }
+        .status-open { background: #fff3dc; color: #80530b; }
+        .status-progress { background: #e8f1ff; color: #295b96; }
+        .status-resolved { background: #e5f5ed; color: #286849; }
+        .priority-high { background: #fff0ee; color: #a23d32; }
+        .priority-medium { background: #fff5df; color: #805a11; }
+        .empty { padding: 40px 20px; text-align: center; color: var(--muted); }
+        .message { margin: 0 0 16px; padding: 11px 14px; border: 1px solid #b9e0d1; border-radius: 7px; background: #eaf7f1; color: #245d47; }
+        @media (max-width: 760px) { .stats { grid-template-columns: repeat(2, 1fr); } .filter { grid-template-columns: repeat(2, minmax(0, 1fr)); } .filter-search { grid-column: 1 / -1; } }
+        @media (max-width: 480px) { .topbar-inner, main { width: min(100% - 28px, 1120px); } .top-note { display: none; } .heading { align-items: start; flex-direction: column; } .stats { gap: 9px; } .stat { padding: 13px; } .filter { grid-template-columns: 1fr; } .filter-search { grid-column: auto; } .ticket { grid-template-columns: 1fr; } .badges { justify-content: start; } }
+    </style>
 </head>
 <body>
-
-    {% if messages %}
-        {% for message in messages %}
-            <p>{{ message }}</p>
-        {% endfor %}
-    {% endif %}
-
-    <h1>Ticket Dashboard</h1>
-
-    <a href="{% url 'create_ticket' %}">
-        Create New Ticket
-    </a>
-
-    <p>Total Tickets: {{ total_tickets }}</p>
-
-    <p>Open Tickets: {{ open_tickets }}</p>
-
-    <p>In Progress Tickets: {{ in_progress_tickets }}</p>
-
-    <p>Resolved Tickets: {{ resolved_tickets }}</p>
-
-    <form method="GET">
-
-        <input
-            type="text"
-            name="search"
-            placeholder="Search tickets..."
-            value="{{ search|default:'' }}"
-        >
-
-        <label for="status">Status:</label>
-        <select name="status" id="status">
-            <option value="">All Statuses</option>
-
-            <option value="Open"
-                {% if selected_status == 'Open' %}selected{% endif %}>
-                Open
-            </option>
-
-            <option value="In Progress"
-                {% if selected_status == 'In Progress' %}selected{% endif %}>
-                In Progress
-            </option>
-
-            <option value="Resolved"
-                {% if selected_status == 'Resolved' %}selected{% endif %}>
-                Resolved
-            </option>
-        </select>
-
-        <label for="priority">Priority:</label>
-        <select name="priority" id="priority">
-            <option value="">All Priorities</option>
-
-            <option value="Low"
-                {% if selected_priority == 'Low' %}selected{% endif %}>
-                Low
-            </option>
-
-            <option value="Medium"
-                {% if selected_priority == 'Medium' %}selected{% endif %}>
-                Medium
-            </option>
-
-            <option value="High"
-                {% if selected_priority == 'High' %}selected{% endif %}>
-                High
-            </option>
-        </select>
-
-        <button type="submit">Search / Filter</button>
-
-        <a href="{% url 'dashboard' %}">Clear All</a>
-
-    </form>
-
-    <hr>
-
-    <h2>Tickets</h2>
-
-    {% for ticket in tickets %}
-
-        <div>
-            <h3>
-                <a href="{% url 'ticket_detail' ticket.id %}">
-                    {{ ticket.title }}
-                </a>
-            </h3>
-
-            <p>{{ ticket.description }}</p>
-            <p>Priority: {{ ticket.priority }}</p>
-            <p>Status: {{ ticket.status }}</p>
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a class="brand" href="{% url 'dashboard' %}">Care<span>Desk</span> <span aria-hidden="true">·</span> Operations</a>
+            <div class="top-note">Support ticket console</div>
         </div>
-
-        <hr>
-
-    {% empty %}
-
-        <p>No matching tickets found.</p>
-
-    {% endfor %}
-
+    </header>
+    <main>
+        {% if messages %}
+            {% for message in messages %}<p class="message">{{ message }}</p>{% endfor %}
+        {% endif %}
+        <section class="heading">
+            <div>
+                <p class="eyebrow">Care operations</p>
+                <h1>Ticket console</h1>
+                <p class="subheading">Review and coordinate support requests.</p>
+            </div>
+            <a class="button" href="{% url 'create_ticket' %}">＋&nbsp; Create ticket</a>
+        </section>
+        <section class="stats" aria-label="Ticket overview">
+            <div class="stat"><div class="stat-label">All tickets</div><div class="stat-number">{{ total_tickets }}</div></div>
+            <div class="stat"><div class="stat-label">Open</div><div class="stat-number">{{ open_tickets }}</div></div>
+            <div class="stat"><div class="stat-label">In progress</div><div class="stat-number">{{ in_progress_tickets }}</div></div>
+            <div class="stat"><div class="stat-label">Resolved</div><div class="stat-number">{{ resolved_tickets }}</div></div>
+        </section>
+        <section class="panel" aria-label="Ticket list">
+            <form class="filter" method="GET">
+                <div class="filter-search">
+                    <label for="search">Search tickets</label>
+                    <input type="search" id="search" name="search" placeholder="Search by title" value="{{ search|default:'' }}">
+                </div>
+                <div>
+                    <label for="status">Status</label>
+                    <select name="status" id="status">
+                        <option value="">All statuses</option>
+                        <option value="Open" {% if selected_status == 'Open' %}selected{% endif %}>Open</option>
+                        <option value="In Progress" {% if selected_status == 'In Progress' %}selected{% endif %}>In progress</option>
+                        <option value="Resolved" {% if selected_status == 'Resolved' %}selected{% endif %}>Resolved</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="priority">Priority</label>
+                    <select name="priority" id="priority">
+                        <option value="">All priorities</option>
+                        <option value="Low" {% if selected_priority == 'Low' %}selected{% endif %}>Low</option>
+                        <option value="Medium" {% if selected_priority == 'Medium' %}selected{% endif %}>Medium</option>
+                        <option value="High" {% if selected_priority == 'High' %}selected{% endif %}>High</option>
+                    </select>
+                </div>
+                <button class="button" type="submit">Apply filters</button>
+                <a class="clear" href="{% url 'dashboard' %}">Clear</a>
+            </form>
+            <div class="panel-title"><h2>Tickets</h2><span class="count">{{ tickets|length }} shown</span></div>
+            {% for ticket in tickets %}
+                <article class="ticket">
+                    <div>
+                        <h3><a href="{% url 'ticket_detail' ticket.id %}">{{ ticket.title }}</a></h3>
+                        <p class="description">{{ ticket.description }}</p>
+                    </div>
+                    <div class="badges">
+                        <span class="badge {% if ticket.priority == 'High' %}priority-high{% elif ticket.priority == 'Medium' %}priority-medium{% endif %}">{{ ticket.priority }} priority</span>
+                        <span class="badge {% if ticket.status == 'Open' %}status-open{% elif ticket.status == 'In Progress' %}status-progress{% elif ticket.status == 'Resolved' %}status-resolved{% endif %}">{{ ticket.status }}</span>
+                    </div>
+                </article>
+            {% empty %}
+                <div class="empty">No matching tickets. Try changing your filters or create a ticket.</div>
+            {% endfor %}
+        </section>
+    </main>
 </body>
 </html>

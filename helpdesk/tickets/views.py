@@ -26,7 +26,7 @@ def dashboard(request):
         'total_tickets': Ticket.objects.count(),
         'open_tickets': Ticket.objects.filter(status='Open').count(),
         'in_progress_tickets': Ticket.objects.filter(status='In Progress').count(),
-        'resolved_tickres': Ticket.objects.filter(status='Resolved').count(),
+        'resolved_tickets': Ticket.objects.filter(status='Resolved').count(),
         'selected_status': status,
         'selected_priority': priority,
         'search': search
@@ -64,12 +64,12 @@ def edit_ticket(request, ticket_id):
         if form.is_valid():
             form.save()
             messages.success(request, 'Ticket updated sucessfully')
-            return redirect('ticket_details', ticket_id=ticket.id)
+            return redirect('ticket_detail', ticket_id=ticket.id)
 
     else:
         form = TicketForm(instance=ticket)
 
-    return render(request, 'ticket/ticket_form.html',{
+    return render(request, 'tickets/ticket_form.html',{
         'form':form
     })
 

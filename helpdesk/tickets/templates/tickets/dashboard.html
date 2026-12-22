@@ -7,7 +7,9 @@
 <body>
 
     <h1>Ticket Dashboard</h1>
-
+    <a href="{% url 'create_ticket' %}">
+        Create New Ticket
+    </a>
     <h2>All Tickets</h2>
 
     {% for ticket in tickets %}

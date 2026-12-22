@@ -31,5 +31,5 @@ class Ticket(models.Model):
 
     created_at = models.DateTimeField(auto_now_add=True)
 
-    def S__str__(self):
+    def __str__(self):
         return self.title

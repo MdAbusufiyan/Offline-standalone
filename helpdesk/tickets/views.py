@@ -24,6 +24,9 @@ def dashboard(request):
     return render(request, 'tickets/dashboard.html', {
         'tickets': tickets,
         'total_tickets': Ticket.objects.count(),
+        'open_tickets': Ticket.objects.filter(status='Open').count(),
+        'in_progress_tickets': Ticket.objects.filter(status='In Progress').count(),
+        'resolved_tickres': Ticket.objects.filter(status='Resolved').count(),
         'selected_status': status,
         'selected_priority': priority,
         'search': search

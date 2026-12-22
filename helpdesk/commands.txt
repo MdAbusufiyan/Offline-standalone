@@ -1,0 +1,36 @@
+create project
+
+django-admin startproject config .
+
+- startproject tells Django to create a project.
+- config is the name of our project configuration package.
+- . means create it in the current directory instead of making another nested folder.
+
+Create the application
+
+python manage.py startapp tickets
+
+register our application
+
+config/settings.py
+
+in add 
+INSTALLED_APPS = [
+    'django.contrib.admin',
+    'django.contrib.auth',
+    'django.contrib.contenttypes',
+    'django.contrib.sessions',
+    'django.contrib.messages',
+    'django.contrib.staticfiles',
+
+    'tickets',
+]
+
+Pre fire check
+
+python manage.py migrate
+
+
+Server run commnad
+
+python manage.py runserver

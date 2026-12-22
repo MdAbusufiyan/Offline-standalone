@@ -22,8 +22,7 @@ INSTALLED_APPS = [
     'django.contrib.sessions',
     'django.contrib.messages',
     'django.contrib.staticfiles',
-
-    'tickets',
+    'tickets', // add this one 
 ]
 
 Pre fire check
@@ -34,3 +33,19 @@ python manage.py migrate
 Server run commnad
 
 python manage.py runserver
+
+
+python manage.py makemigrations tickets
+
+output Migrations for 'tickets':
+  tickets/migrations/0001_initial.py
+    + Create model Ticket
+
+python manage.py migrate // apply migartion
+
+python manage.py showmigrations tickets
+verify
+
+output 
+tickets
+ [X] 0001_initial

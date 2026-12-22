@@ -1,42 +1,15 @@
+{% load static %}
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    <link rel="stylesheet" href="{% static 'tickets/css/tickets.css' %}">
     <title>{{ ticket.title }} | CareDesk</title>
-    <style>
-        :root { --ink: #17313b; --muted: #617780; --line: #dce7e9; --teal: #087f82; --canvas: #f4f8f8; }
-        * { box-sizing: border-box; }
-        body { margin: 0; color: var(--ink); background: var(--canvas); font: 15px/1.55 "Segoe UI", Arial, sans-serif; }
-        a { color: var(--teal); text-decoration: none; } a:hover { text-decoration: underline; }
-        .topbar { background: #12343d; color: white; }
-        .topbar-inner, main { width: min(900px, calc(100% - 40px)); margin: auto; }
-        .topbar-inner { min-height: 68px; display: flex; align-items: center; justify-content: space-between; }
-        .brand { color: white; font-size: 17px; font-weight: 700; } .brand span { color: #8dd5ca; }
-        main { padding: 34px 0 56px; }
-        .crumb { margin: 0 0 23px; color: var(--muted); font-size: 14px; }
-        .eyebrow { margin: 0 0 5px; color: var(--teal); font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
-        h1 { margin: 0; font-size: clamp(25px, 4vw, 32px); letter-spacing: -.025em; }
-        .panel { margin-top: 22px; overflow: hidden; border: 1px solid var(--line); border-radius: 10px; background: white; box-shadow: 0 2px 8px #183c4510; }
-        .panel-head { padding: 22px 24px; border-bottom: 1px solid var(--line); }
-        .panel-head h2 { margin: 0; font-size: 21px; }
-        .meta { display: flex; flex-wrap: wrap; gap: 9px; margin-top: 13px; }
-        .badge { display: inline-block; padding: 4px 10px; border-radius: 20px; background: #eef3f4; color: #435b63; font-size: 12px; font-weight: 700; }
-        .status-open { background: #fff3dc; color: #80530b; } .status-progress { background: #e8f1ff; color: #295b96; } .status-resolved { background: #e5f5ed; color: #286849; }
-        .body { padding: 22px 24px; } .body h3 { margin: 0 0 8px; color: #49626b; font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
-        .description { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-        .created { margin: 24px 0 0; color: var(--muted); font-size: 13px; }
-        .actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 22px; }
-        .button { display: inline-flex; align-items: center; justify-content: center; min-height: 41px; padding: 0 15px; border: 1px solid var(--teal); border-radius: 7px; background: var(--teal); color: white; font-weight: 650; }
-        .button:hover { background: #066c70; text-decoration: none; } .button.secondary { background: white; color: var(--teal); }
-        .button.danger { border-color: #b7473d; background: white; color: #a13b32; }
-        .message { margin: 0 0 16px; padding: 11px 14px; border: 1px solid #b9e0d1; border-radius: 7px; background: #eaf7f1; color: #245d47; }
-        @media (max-width: 480px) { .topbar-inner, main { width: calc(100% - 28px); } .panel-head, .body { padding: 18px; } }
-    </style>
 </head>
 <body>
-    <header class="topbar"><div class="topbar-inner"><a class="brand" href="{% url 'dashboard' %}">Care<span>Desk</span> · Operations</a></div></header>
-    <main>
+    <header class="topbar"><div class="topbar-inner"><a class="brand" href="{% url 'dashboard' %}">Care<span>Desk</span> &middot; Operations</a></div></header>
+    <main class="detail-page">
         {% if messages %}{% for message in messages %}<p class="message">{{ message }}</p>{% endfor %}{% endif %}
         <p class="crumb"><a href="{% url 'dashboard' %}">Ticket console</a> / Ticket details</p>
         <p class="eyebrow">Support request</p>
@@ -52,7 +25,7 @@
             <div class="body">
                 <h3>Description</h3>
                 <p class="description">{{ ticket.description }}</p>
-                <p class="created"><strong>Created</strong> · {{ ticket.created_at }}</p>
+                <p class="created"><strong>Created</strong> &middot; {{ ticket.created_at }}</p>
             </div>
         </section>
         <nav class="actions" aria-label="Ticket actions">
@@ -63,3 +36,5 @@
     </main>
 </body>
 </html>
+
+

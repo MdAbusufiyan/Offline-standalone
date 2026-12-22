@@ -1,3 +1,9 @@
 from django.shortcuts import render
+from .models import Ticket
 
-# Create your views here.
+def dashboard(request):
+    tickets = Ticket.objects.all().order_by('-created_at')
+
+    return render(request, 'ticket/dashboard.html',{
+        'ticket': tickets
+    })

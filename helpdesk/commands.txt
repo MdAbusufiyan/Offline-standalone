@@ -49,3 +49,10 @@ verify
 output 
 tickets
  [X] 0001_initial
+
+
+ python manage.py createsuperuser
+
+ python manage.py runserver
+
+ 

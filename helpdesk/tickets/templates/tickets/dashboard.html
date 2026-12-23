@@ -8,95 +8,12 @@
     <title>Care Operations | Ticket Console</title>
 </head>
 <body>
-    <header class="topbar">
-        <div class="topbar-inner">
-            <a class="brand" href="{% url 'dashboard' %}">Care<span>Desk</span> <span aria-hidden="true"></span> Operations</a>
-            <div class="top-note">Support ticket console</div>
-        </div>
-    </header>
+    <header class="topbar"><div class="topbar-inner"><a class="brand" href="{% url 'dashboard' %}">Care<span>Desk</span> <span aria-hidden="true"></span> Operations</a><div class="top-note">Support ticket console</div></div></header>
     <main>
-        {% if messages %}
-            {% for message in messages %}<p class="message">{{ message }}</p>{% endfor %}
-        {% endif %}
-        <section class="heading">
-            <div>
-                <p class="eyebrow">Care operations</p>
-                <h1>Ticket console</h1>
-                <p class="subheading">Review and coordinate support requests.</p>
-            </div>
-            <a class="button" href="{% url 'create_ticket' %}">+&nbsp; Create ticket</a>
-        </section>
-        <section class="stats" aria-label="Ticket overview">
-            <div class="stat"><div class="stat-label">All tickets</div><div class="stat-number">{{ total_tickets }}</div></div>
-            <div class="stat"><div class="stat-label">Open</div><div class="stat-number">{{ open_tickets }}</div></div>
-            <div class="stat"><div class="stat-label">In progress</div><div class="stat-number">{{ in_progress_tickets }}</div></div>
-            <div class="stat"><div class="stat-label">Resolved</div><div class="stat-number">{{ resolved_tickets }}</div></div>
-        </section>
-        <section class="panel" aria-label="Ticket list">
-            <form class="filter" method="GET">
-                <div class="filter-search">
-                    <label for="search">Search tickets</label>
-                    <input type="search" id="search" name="search" placeholder="Search by title" value="{{ search|default:'' }}">
-                </div>
-                <div>
-                    <label for="status">Status</label>
-                    <select name="status" id="status">
-                        <option value="">All statuses</option>
-                        <option value="Open" {% if selected_status == 'Open' %}selected{% endif %}>Open</option>
-                        <option value="In Progress" {% if selected_status == 'In Progress' %}selected{% endif %}>In progress</option>
-                        <option value="Resolved" {% if selected_status == 'Resolved' %}selected{% endif %}>Resolved</option>
-                    </select>
-                </div>
-                <div>
-                    <label for="priority">Priority</label>
-                    <select name="priority" id="priority">
-                        <option value="">All priorities</option>
-                        <option value="Low" {% if selected_priority == 'Low' %}selected{% endif %}>Low</option>
-                        <option value="Medium" {% if selected_priority == 'Medium' %}selected{% endif %}>Medium</option>
-                        <option value="High" {% if selected_priority == 'High' %}selected{% endif %}>High</option>
-                    </select>
-                </div>
-                <button class="button" type="submit">Apply filters</button>
-                <a class="clear" href="{% url 'dashboard' %}">Clear</a>
-            </form>
-            <div class="panel-title"><h2>Tickets</h2><span class="count">{{ tickets|length }} shown</span></div>
-            <div class="ticket-table-wrap">
-                <table class="ticket-table">
-                    <thead>
-                        <tr>
-                            <th scope="col">Title</th>
-                            <th scope="col">Description</th>
-                            <th scope="col">Priority</th>
-                            <th scope="col">Status</th>
-                            <th scope="col">Created</th>
-                        </tr>
-                    </thead>
-                    <tbody>
-                        {% for ticket in tickets %}
-                            <tr class="priority-row-{{ ticket.priority|lower }}">
-                                <th class="ticket-title" scope="row">
-                                    <a href="{% url 'ticket_detail' ticket.id %}">{{ ticket.title }}</a>
-                                </th>
-                                <td class="ticket-description">{{ ticket.description }}</td>
-                                <td>
-                                    <span class="priority-label priority-{{ ticket.priority|lower }}">{{ ticket.priority }}</span>
-                                </td>
-                                <td>
-                                    <span class="status-label status-{{ ticket.status|slugify }}">{{ ticket.status }}</span>
-                                </td>
-                                <td class="ticket-created">{{ ticket.created_at|date:"d M Y" }}</td>
-                            </tr>
-                        {% empty %}
-                            <tr>
-                                <td class="empty" colspan="5">No matching tickets. Try changing your filters or create a ticket.</td>
-                            </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-        </section>
+        {% if messages %}{% for message in messages %}<p class="message">{{ message }}</p>{% endfor %}{% endif %}
+        <section class="heading"><div><p class="eyebrow">Care operations</p><h1>Ticket console</h1><p class="subheading">Review and coordinate support requests.</p></div><a class="button" href="{% url 'create_ticket' %}">+&nbsp; Create ticket</a></section>
+        <section class="stats" aria-label="Ticket overview"><div class="stat"><div class="stat-label">All tickets</div><div class="stat-number">{{ total_tickets }}</div></div><div class="stat"><div class="stat-label">Open</div><div class="stat-number">{{ open_tickets }}</div></div><div class="stat"><div class="stat-label">In progress</div><div class="stat-number">{{ in_progress_tickets }}</div></div><div class="stat"><div class="stat-label">Resolved</div><div class="stat-number">{{ resolved_tickets }}</div></div></section>
+        <section class="panel" aria-label="Ticket list"><form class="filter" method="GET"><div class="filter-search"><label for="search">Search tickets</label><input type="search" id="search" name="search" placeholder="Search by title" value="{{ search|default:'' }}"></div><div><label for="status">Status</label><select name="status" id="status"><option value="">All statuses</option><option value="Open" {% if selected_status == 'Open' %}selected{% endif %}>Open</option><option value="In Progress" {% if selected_status == 'In Progress' %}selected{% endif %}>In progress</option><option value="Resolved" {% if selected_status == 'Resolved' %}selected{% endif %}>Resolved</option></select></div><div><label for="priority">Priority</label><select name="priority" id="priority"><option value="">All priorities</option><option value="Low" {% if selected_priority == 'Low' %}selected{% endif %}>Low</option><option value="Medium" {% if selected_priority == 'Medium' %}selected{% endif %}>Medium</option><option value="High" {% if selected_priority == 'High' %}selected{% endif %}>High</option></select></div><button class="button" type="submit">Apply filters</button><a class="clear" href="{% url 'dashboard' %}">Clear</a></form><div class="panel-title"><h2>Tickets</h2><span class="count">{{ tickets|length }} shown</span></div><div class="ticket-table-wrap"><table class="ticket-table"><thead><tr><th scope="col">Title</th><th scope="col">Description</th><th scope="col">Priority</th><th scope="col">Status</th><th scope="col">Created</th></tr></thead><tbody>{% for ticket in tickets %}<tr class="priority-row-{{ ticket.priority|lower }}"><th class="ticket-title" scope="row"><a href="{% url 'ticket_detail' ticket.id %}">{{ ticket.title }}</a></th><td class="ticket-description">{{ ticket.description }}</td><td><span class="priority-label priority-{{ ticket.priority|lower }}">{{ ticket.priority }}</span></td><td><span class="status-label status-{{ ticket.status|slugify }}">{{ ticket.status }}</span></td><td class="ticket-created">{{ ticket.created_at|date:"d M Y" }}</td></tr>{% empty %}<tr><td class="empty" colspan="5">No matching tickets. Try changing your filters or create a ticket.</td></tr>{% endfor %}</tbody></table></div></section>
     </main>
 </body>
 </html>
-
-

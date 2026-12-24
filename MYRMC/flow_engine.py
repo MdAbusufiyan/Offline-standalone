@@ -1,31 +1,4 @@
-"""Flow-chemistry calculation engine: chemistry, formulation and feed-flow balances.
 
-Units
------
-Mass: g; molecular weight: g/mol; amount: mol; volume: mL; density: g/mL;
-concentration/molarity: mol/L; normality: equivalents/L; time: min; flow: mL/min.
-
-Core assumptions
-----------------
-* One KSM feed stream is the stoichiometric reference (alpha = 1).
-* All reactive components are expressed as molar equivalents relative to active
-  KSM, except normality dosing, which additionally requires an explicit
-  equivalents-per-mole n_factor_eq_mol.
-* Stream volumes are either estimated additively from component/solvent
-  contributions or supplied as measured final volumes. Real solution volumes
-  can be non-additive; measured final volumes are preferred.
-* Reactor volumetric flow is V_reactor / residence_time. This assumes a
-  constant volumetric flow and a liquid, single-phase system. It does not
-  model gas evolution, compressibility, density changes, mixing, tubing hold-up,
-  or reactor/tubing dead volume.
-* Preparation requirement is the desired base preparation volume plus
-  discard_count reactor volumes: V_required = V_reactor * preparation_factor
-  + discard_count * V_reactor. Here discard_count explicitly means the number
-  of full reactor volumes discarded (e.g. priming/steady-state displacement).
-
-This is a material-balance calculator, not a reaction-kinetics or process-safety
-model. All outputs are unrounded. See returned warnings for limitations.
-"""
 from __future__ import annotations
 
 from math import isclose, isfinite

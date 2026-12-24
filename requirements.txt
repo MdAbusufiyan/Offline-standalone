@@ -5,3 +5,5 @@ tksheet
 rdkit
 requests>=2.31,<3
 Pillow>=10,<13
+Django>=6.1,<7
+PyInstaller>=6,<7

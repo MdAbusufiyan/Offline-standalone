@@ -6,3 +6,5 @@ __pycache__/
 .vscode/
 /bulid/
 /.venv-build-windows
+/dist
+/build

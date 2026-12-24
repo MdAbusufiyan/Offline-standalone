@@ -76,3 +76,19 @@ These tools support planning and reference work. They do not replace qualified p
 - [Atom Draw](MYRMC/docs/ATOM_DRAW.md)
 - [Safety + SDS](MYRMC/docs/SAFETY_SDS.md)
 - [CareDesk Helpdesk](helpdesk/README.md)
+
+## License
+
+RMC Workspace and its original source code are licensed under the
+[MIT License](LICENSE).
+
+The MIT License allows anyone to use, copy, modify, merge, publish,
+distribute, sublicense, and sell copies of the software, provided that the
+copyright notice and license text are included in all copies or substantial
+portions of the software.
+
+The software is provided **as-is**, without warranty of any kind. The license
+does not grant trademark rights, and it does not replace any applicable
+process-safety, laboratory-safety, regulatory, or data-quality requirements.
+Third-party dependencies and bundled assets may have their own licenses;
+their respective terms remain applicable.

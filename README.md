@@ -79,16 +79,21 @@ These tools support planning and reference work. They do not replace qualified p
 
 ## License
 
-RMC Workspace and its original source code are licensed under the
-[MIT License](LICENSE).
+RMC Workspace is licensed as an open-source project under the
+[MIT License](LICENSE), copyright (c) 2026 Md Abusufiyan.
 
-The MIT License allows anyone to use, copy, modify, merge, publish,
-distribute, sublicense, and sell copies of the software, provided that the
-copyright notice and license text are included in all copies or substantial
-portions of the software.
+The MIT License applies to the original source code, documentation, and
+repository-authored files contributed to this project, unless a file or
+directory explicitly identifies a different license. It permits use,
+modification, redistribution, sublicensing, and commercial use, subject to
+the full terms and conditions in [LICENSE](LICENSE).
 
-The software is provided **as-is**, without warranty of any kind. The license
-does not grant trademark rights, and it does not replace any applicable
-process-safety, laboratory-safety, regulatory, or data-quality requirements.
-Third-party dependencies and bundled assets may have their own licenses;
-their respective terms remain applicable.
+Redistributing this project, in source or executable form, must include:
+
+- the copyright notice;
+- the complete MIT License text; and
+- notices for any third-party code or assets whose terms require attribution.
+
+See [NOTICE.md](NOTICE.md) for the redistribution checklist, third-party
+software summary, trademarks, data and safety limitations, and project
+boundary details.

@@ -218,6 +218,12 @@ Before deploying to production, move the secret key and other sensitive settings
 
 The ticket model defines the intended workflow as Open, In Progress, and Resolved. When changing status-related code, keep the spelling consistent across the model choices, views, templates, and filters so that saved values and dashboard counts continue to match.
 
+## License
+
+The CareDesk source code and repository-authored documentation are covered
+by the [MIT License](../LICENSE). Redistribution and bundled-application
+requirements are described in the [project notice](../NOTICE.md).
+
 ## Build and run the Windows executable
 
 From the repository root, install the project requirements and run:

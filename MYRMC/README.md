@@ -87,3 +87,9 @@ LAB Buddy is a planning toolkit, not a validated manufacturing execution system.
 - [Flow Chemistry Calculator](docs/FLOW_CHEMISTRY.md)
 - [Atom Draw](docs/ATOM_DRAW.md)
 - [Safety + SDS](docs/SAFETY_SDS.md)
+
+## License
+
+The LAB Buddy source code and repository-authored documentation are covered
+by the [MIT License](../LICENSE). Redistribution and bundled-application
+requirements are described in the [project notice](../NOTICE.md).

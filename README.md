@@ -46,6 +46,23 @@ python manage.py runserver
 
 Open `http://127.0.0.1:8000/`.
 
+## Build Windows executables
+
+The repository includes PyInstaller specifications for both applications. From the repository root:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+.\build_executables.ps1
+```
+
+The executables are written to `dist/`:
+
+- `dist/LABBuddy.exe` launches the local chemistry desktop suite.
+- `dist/CareDesk.exe` starts the local CareDesk web server and opens `http://127.0.0.1:8000/` in the default browser.
+
+CareDesk stores its mutable SQLite database in `dist/data/db.sqlite3`. Keep that `data` folder when moving or backing up the Helpdesk application.
+
  Important scope
 
 These tools support planning and reference work. They do not replace qualified process review, supplier SDS documents, formal risk assessment, validated process calculations, or production-system controls. Confirm units, assumptions, source documents, and outputs independently before using results in laboratory or manufacturing work.

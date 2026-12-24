@@ -217,3 +217,17 @@ Before deploying to production, move the secret key and other sensitive settings
  Current model note
 
 The ticket model defines the intended workflow as Open, In Progress, and Resolved. When changing status-related code, keep the spelling consistent across the model choices, views, templates, and filters so that saved values and dashboard counts continue to match.
+
+## Build and run the Windows executable
+
+From the repository root, install the project requirements and run:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+.\build_executables.ps1
+```
+
+This creates `dist/CareDesk.exe`. Double-clicking it starts the local Django server, applies migrations, and opens the dashboard in the default browser at `http://127.0.0.1:8000/`.
+
+The packaged application keeps its writable database in `dist/data/db.sqlite3`. Back up the `data` folder if the Helpdesk records need to be preserved.
